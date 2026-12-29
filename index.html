@@ -3,1197 +3,1172 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="color-scheme" content="dark">
+<meta name="color-scheme" content="dark only">
 <link rel="icon" href="data:,">
 <title>EV Engine Sound Simulator</title>
-<script>
-/* Target detection runs before paint: explicit hatch_target signal wins, else a small square viewport gets Charm. */
-(function(){
-  var root=document.documentElement, hostSet=root.dataset.hatchTarget||"";
-  function param(k){
-    var h=new URLSearchParams(location.hash.slice(1)), q=new URLSearchParams(location.search);
-    return h.get(k)||q.get(k);
-  }
-  function decide(){
-    var t=param("hatch_target")||hostSet;
-    if(t==="tv"||t==="charm"||t==="display_glasses"){ root.dataset.hatchTarget=t; return; }
-    var w=window.innerWidth, h=window.innerHeight, r=w/Math.max(1,h);
-    if(w>=200&&w<=560&&h<=560&&r>0.8&&r<1.25) root.dataset.hatchTarget="charm";
-    else delete root.dataset.hatchTarget;
-  }
-  decide();
-  window.decideHatchTarget=decide;
-  var widget=param("hatch_view")==="widget";
-  root.dataset.hatchView=widget?"widget":"app";
-  if(widget){
-    root.dataset.hatchWidget=param("hatch_widget")||"default";
-    root.dataset.hatchInstance=param("hatch_instance")||"";
-    var sizes=["small","medium","large","watch","watch_round"], sz=param("hatch_size");
-    root.dataset.hatchSize=sizes.indexOf(sz)>=0?sz:"small";
-    var st=document.createElement("style");
-    st.textContent='html[data-hatch-view="widget"],html[data-hatch-view="widget"] body{background:transparent}';
-    document.head.appendChild(st);
-  }
-})();
+<script id="hatch-space-target">
+  (() => {
+    const params = new URLSearchParams(location.hash.slice(1));
+    const root = document.documentElement;
+    const target = params.get("hatch_target");
+    if (target === "tv" || target === "charm" || target === "display_glasses") root.dataset.hatchTarget = target;
+    const widget = params.get("hatch_view") === "widget";
+    root.dataset.hatchView = widget ? "widget" : "app";
+    if (widget) {
+      root.dataset.hatchWidget = params.get("hatch_widget") || "default";
+      root.dataset.hatchInstance = params.get("hatch_instance") || "";
+      const sizes = ["small", "medium", "large", "watch", "watch_round"];
+      root.dataset.hatchSize = sizes.includes(params.get("hatch_size")) ? params.get("hatch_size") : "small";
+      const style = document.createElement("style");
+      style.textContent = 'html[data-hatch-view="widget"], html[data-hatch-view="widget"] body { background: transparent; }';
+      document.head.prepend(style);
+    }
+  })();
 </script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;900&family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#0a0c0e;--panel:#12161a;--panel2:#171d22;--line:#2c3740;--ink:#eef3f6;--mut:#aebcc6;--dim:#8a99a5;
-  --amber:#ffb224;--red:#ff5a46;--cyan:#39d5e8;--green:#43e08a;
-  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
-  --sans:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
-*{box-sizing:border-box}
-html{background:var(--bg);-webkit-text-size-adjust:100%;text-size-adjust:100%}
-body{margin:0;color:var(--ink);font-family:var(--sans);background:radial-gradient(900px 480px at 50% -140px,#1a232b 0,var(--bg) 62%) no-repeat,var(--bg);overflow-x:hidden}
-button,input,output{font:inherit;color:inherit}
-button{cursor:pointer;min-height:48px;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
-button:disabled{opacity:.45;cursor:not-allowed}
-:focus-visible{outline:3px solid var(--cyan);outline-offset:2px}
-.sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
-.wrap{max-width:1180px;margin:0 auto;padding:max(10px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(28px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
-h1{font-size:18px;margin:4px 0 8px;letter-spacing:.02em}
-h1 span{color:var(--amber)}
-.statusrow{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}
-.pill{font-family:var(--mono);font-size:11px;letter-spacing:.06em;padding:6px 10px;border:1px solid var(--line);border-radius:999px;color:var(--mut);background:rgba(18,22,26,.85);max-width:100%}
-.pill b{color:var(--ink);font-weight:600}
-.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--dim);margin-right:6px;vertical-align:1px}
-.pill.on .dot{background:var(--green)}
-.pill.warn .dot{background:var(--amber);border-radius:1px}
-.pill.err{border-color:var(--red)} .pill.err .dot{background:var(--red);border-radius:0;transform:rotate(45deg)}
-.cluster{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
-.card{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:18px;padding:14px;min-width:0}
-.tachcard{padding:6px;position:relative;overflow:hidden}
-#tach{width:100%;display:block}
-.gearflash{position:absolute;top:10px;right:14px;font-family:var(--mono);font-size:13px;font-weight:700;color:var(--amber);letter-spacing:.12em;opacity:0;transition:opacity .12s;background:rgba(0,0,0,.7);padding:4px 8px;border-radius:8px}
-.gearflash.show{opacity:1}
-h2{font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:var(--mut);margin:0 0 10px}
-.presets{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:12px}
-.preset{background:#0d1114;border:1px solid var(--line);border-radius:12px;padding:8px 4px;min-height:60px;text-align:center}
-.preset .pn{display:block;font-size:18px;font-weight:900}
-.preset .pd{display:block;font-family:var(--mono);font-size:10px;color:var(--dim);margin-top:2px;line-height:1.3}
-.preset[aria-pressed="true"]{border-color:var(--amber);background:#221a08;box-shadow:inset 0 0 0 1px var(--amber)}
-.preset[aria-pressed="true"] .pd{color:var(--amber)}
-.preset[aria-pressed="true"] .pn::after{content:" \2713";color:var(--amber);font-size:14px}
-.seglabel{font-family:var(--mono);font-size:10px;letter-spacing:.14em;color:var(--dim);margin:0 0 6px}
-.seg{display:flex;background:#0d1114;border:1px solid var(--line);border-radius:12px;padding:4px;gap:4px;margin-bottom:12px}
-.seg button{flex:1;min-width:0;background:transparent;border:0;border-radius:9px;color:var(--mut);font-weight:700;font-size:13px;padding:6px 4px}
-.seg button[aria-pressed="true"]{background:#2e3a44;color:var(--ink);box-shadow:inset 0 -3px 0 var(--amber)}
-.startbtn{width:100%;border:0;border-radius:14px;padding:14px;font-size:17px;font-weight:900;letter-spacing:.06em;background:var(--amber);color:#1a1200;min-height:56px}
-.startbtn[aria-pressed="true"]{background:var(--red);color:#fff}
-.volrow{display:flex;align-items:center;gap:10px;margin-top:12px}
-.volrow label,.volrow output{font-family:var(--mono);font-size:11px;color:var(--mut);letter-spacing:.08em;min-width:3.5em}
-input[type=range]{flex:1;min-width:0;width:100%;accent-color:var(--amber);height:44px;margin:0}
-.pedals{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:12px}
-.pedal{border-radius:14px;border:1px solid var(--line);background:var(--panel);font-weight:900;letter-spacing:.04em;padding:10px 4px;min-height:76px;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
-.pedal small{display:block;font-family:var(--mono);font-weight:400;font-size:10px;color:var(--dim);margin-top:4px}
-.pedal.held,.pedal:active{border-color:var(--amber);background:#221a08}
-.pedal.brake.held,.pedal.brake:active{border-color:var(--red);background:#2a100c}
-.pedal.shift{font-size:28px}
-.throttlebox{grid-column:1/-1;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:8px 14px 2px;min-width:0}
-.tlabel{display:flex;justify-content:space-between;font-family:var(--mono);font-size:11px;color:var(--mut);letter-spacing:.08em}
-.tlabel b{color:var(--amber);font-size:14px}
-.tele{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:12px}
-.stat{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px 10px;min-width:0}
-.stat .k{font-family:var(--mono);font-size:10px;letter-spacing:.1em;color:var(--dim)}
-.stat .v{font-size:19px;font-weight:900;margin-top:2px;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.stat .v small{font-size:11px;color:var(--mut);font-weight:500;margin-left:2px}
-section.block,details.block{margin-top:24px}
-.block>h2,details.block>summary{font-size:18px;letter-spacing:0;text-transform:none;color:var(--ink);font-weight:900;margin:0 0 8px}
-details.block>summary{cursor:pointer;min-height:44px;display:flex;align-items:center;padding:6px 0;list-style:none}
-details.block>summary::before{content:"\25B8";color:var(--amber);margin-right:10px}
-details.block[open]>summary::before{content:"\25BE"}
-.lede{color:var(--mut);line-height:1.6;max-width:78ch;margin:0 0 14px}
-.lede b,li b{color:var(--ink)}
-code{font-family:var(--mono);font-size:.88em;background:#0d1114;border:1px solid var(--line);border-radius:6px;padding:1px 5px;color:var(--cyan);word-break:break-word}
-.grid2{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
-ol.steps,ul.tight{margin:0;padding-left:20px;color:var(--mut);line-height:1.7}
-.btnrow{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0}
-.btn{border-radius:12px;border:1px solid var(--line);background:#1d262e;font-weight:700;padding:10px 16px;font-size:14px}
-.btn.primary{background:var(--cyan);color:#03252b;border-color:var(--cyan)}
-.hint,.stats{color:var(--mut);font-size:13px;line-height:1.5;margin:6px 0 0}
-.stats{font-family:var(--mono);font-size:12px}
-.log{background:#07090b;border:1px solid var(--line);border-radius:14px;padding:10px 12px;font-family:var(--mono);font-size:12px;line-height:1.6;color:#a8dcb0;height:220px;overflow-y:auto;white-space:pre-wrap;word-break:break-word}
-.log .dim{color:var(--dim)} .log .bad{color:#ff9a8c}
-.note{background:#141a10;border:1px solid #2c3a22;border-radius:14px;padding:12px 14px;color:#c9dbb9;line-height:1.6;font-size:14px;margin-top:14px}
-.note.warn{background:#221a08;border-color:#4a3a12;color:#efdcae}
-.note b{color:#fff}
-footer{margin-top:32px;color:var(--dim);font-size:13px;line-height:1.7;border-top:1px solid var(--line);padding-top:14px}
-kbd{font-family:var(--mono);font-size:11px;border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:1px 5px;background:#0d1114;color:var(--ink)}
-@media (min-width:900px){
-  .wrap{padding-left:max(20px,env(safe-area-inset-left));padding-right:max(20px,env(safe-area-inset-right))}
-  h1{font-size:22px}
-  .cluster{grid-template-columns:minmax(0,1.25fr) minmax(320px,.85fr);gap:16px}
-  .pedals{grid-template-columns:110px 110px minmax(0,1fr) 110px 110px;gap:12px}
-  #shiftDown{order:1} #brakeBtn{order:2} .throttlebox{order:3;grid-column:auto} #gasBtn{order:4} #shiftUp{order:5}
-  .tele{grid-template-columns:repeat(8,minmax(0,1fr))}
-  .stat .v{font-size:24px}
-  .grid2{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
+:root{
+  --bg:#07090b; --panel:#10151a; --panel2:#151c22; --line:#26313a; --line2:#33424e;
+  --ink:#f2f5f7; --mut:#9fb0bc; --dim:#667985;
+  --amber:#ffb224; --red:#ff4632; --cyan:#39d5e8; --green:#43e08a;
+  --mono:"IBM Plex Mono",ui-monospace,monospace;
+  --sans:"Archivo",system-ui,-apple-system,sans-serif;
+  --cond:"Barlow Condensed","Archivo",system-ui,sans-serif;
 }
-@media (max-width:360px){.stat .v{font-size:16px}.pedal.shift{font-size:24px}.seg button{font-size:12px}}
-@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
-/* Charm: fixed 480x480, no scroll, touch sized */
+*{box-sizing:border-box}
+html{background:var(--bg);counter-reset:chapter}
+body{margin:0;color:var(--ink);font-family:var(--sans);padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));
+  background:
+    radial-gradient(900px 420px at 18% -140px,rgba(255,178,36,.10),transparent 60%),
+    radial-gradient(900px 420px at 88% -160px,rgba(57,213,232,.07),transparent 60%),
+    linear-gradient(rgba(120,150,170,.045) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(120,150,170,.045) 1px,transparent 1px),
+    var(--bg);
+  background-size:auto,auto,44px 44px,44px 44px,auto}
+button,select,input{min-height:40px;font-family:inherit}
+button{cursor:pointer}
+button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+.wrap{max-width:1240px;margin:0 auto;padding:16px 18px 64px}
+.statusrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:2px 0 12px}
+.pill{font-family:var(--mono);font-size:11px;letter-spacing:.08em;padding:7px 11px;border:1px solid var(--line);border-radius:999px;color:var(--mut);background:rgba(16,21,26,.88)}
+.pill b{color:var(--ink);font-weight:600}
+.pill .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--dim);margin-right:7px;vertical-align:1px}
+.pill.on .dot{background:var(--green);box-shadow:0 0 8px var(--green)}
+.pill.warn .dot{background:var(--amber);box-shadow:0 0 8px var(--amber)}
+.spacer{flex:1}
+.cluster{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(310px,.85fr);gap:14px;align-items:stretch}
+.card{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:16px;padding:18px;box-shadow:inset 0 1px 0 rgba(255,255,255,.05),0 18px 40px rgba(0,0,0,.35)}
+.tachcard{padding:14px 14px 10px;position:relative;overflow:hidden}
+.tachcard::before{content:"";position:absolute;inset:0;background:radial-gradient(560px 340px at 50% 38%,rgba(255,178,36,.07),transparent 65%);pointer-events:none}
+.shiftlights{position:relative;display:flex;justify-content:center;gap:7px;padding:2px 0 8px}
+.led{width:30px;height:11px;border-radius:3px;background:#1a2229;border:1px solid #2a353f;transition:background .05s,box-shadow .05s}
+.led.on:nth-child(-n+4){background:var(--green);box-shadow:0 0 12px rgba(67,224,138,.8)}
+.led.on:nth-child(n+5):nth-child(-n+7){background:var(--amber);box-shadow:0 0 12px rgba(255,178,36,.85)}
+.led.on:nth-child(n+8){background:var(--red);box-shadow:0 0 14px rgba(255,70,50,.9)}
+.sourcebadge{position:absolute;top:42px;left:18px;z-index:2;font-family:var(--mono);font-size:11px;font-weight:600;letter-spacing:.14em;padding:6px 10px;border-radius:999px;border:1px solid var(--amber);color:var(--amber);background:rgba(20,14,2,.75)}
+.sourcebadge.live{border-color:var(--green);color:var(--green);background:rgba(4,26,14,.78)}
+.sourcebadge.stale{border-color:var(--red);color:#fff;background:rgba(120,16,6,.88);animation:staleblink .7s steps(2,start) infinite}
+.sourcebadge.nosignal{border-color:var(--red);color:var(--red);background:rgba(38,10,6,.8)}
+@keyframes staleblink{50%{opacity:.45}}
+canvas#tach{position:relative;width:100%;height:auto;display:block}
+.gearflash{position:absolute;top:42px;right:20px;z-index:2;font-family:var(--mono);font-size:12px;font-weight:600;color:var(--amber);letter-spacing:.14em;opacity:0;transition:opacity .12s}
+.gearflash.show{opacity:1}
+.tracewrap{position:relative;border-top:1px solid var(--line);margin-top:2px;padding-top:8px}
+.tracelabel{display:flex;justify-content:space-between;font-family:var(--mono);font-size:10px;letter-spacing:.14em;color:var(--dim);padding:0 4px 4px}
+.tracelabel .cyan{color:var(--cyan)} .tracelabel .amber{color:var(--amber)}
+canvas#trace{width:100%;height:64px;display:block}
+.rail{display:flex;flex-direction:column}
+h2{font-size:13px;letter-spacing:.16em;text-transform:uppercase;color:var(--mut);margin:0 0 12px;font-weight:700}
+.rail h2{display:flex;justify-content:space-between;align-items:baseline}
+.rail h2 span{font-family:var(--mono);font-size:10px;letter-spacing:.1em;color:var(--dim);text-transform:none}
+.presets{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:16px}
+.preset{background:#0b0f12;border:1px solid var(--line);border-radius:11px;color:var(--ink);padding:9px 5px 8px;text-align:center;min-height:70px;transition:border-color .12s,background .12s}
+.preset:hover{border-color:var(--line2)}
+.preset .pn{font-family:var(--cond);font-size:27px;font-weight:700;letter-spacing:.03em;display:block;line-height:1}
+.preset .pd{font-family:var(--mono);font-size:9.5px;color:var(--dim);display:block;margin-top:4px;line-height:1.4}
+.preset[aria-pressed="true"]{border-color:var(--amber);background:#241a06;box-shadow:inset 0 0 0 1px var(--amber),0 0 18px rgba(255,178,36,.12)}
+.preset[aria-pressed="true"] .pn{color:var(--amber)}
+.preset[aria-pressed="true"] .pd{color:#d8b96a}
+.seg{display:flex;background:#0b0f12;border:1px solid var(--line);border-radius:11px;padding:4px;gap:4px;margin-bottom:14px}
+.seg button{flex:1;background:transparent;border:0;border-radius:8px;color:var(--mut);font-weight:700;font-size:13px;padding:8px 4px}
+.seg button[aria-pressed="true"]{background:#2b3741;color:var(--ink);box-shadow:inset 0 1px 0 rgba(255,255,255,.08)}
+.seglabel{font-family:var(--mono);font-size:10px;letter-spacing:.14em;color:var(--dim);margin:0 0 6px}
+.ignrow{display:flex;align-items:center;gap:18px;margin-top:auto;padding-top:8px}
+.startbtn{flex:none;width:134px;height:134px;border-radius:50%;border:3px solid var(--amber);padding:12px;font-family:var(--cond);font-size:23px;font-weight:700;letter-spacing:.08em;line-height:1.05;color:var(--amber);
+  background:radial-gradient(circle at 50% 32%,#2a2110,#14100a 68%);box-shadow:0 0 0 6px #0b0f12,0 0 0 7px var(--line2),0 14px 30px rgba(0,0,0,.5),inset 0 2px 0 rgba(255,255,255,.12)}
+.startbtn:active{transform:translateY(1px)}
+.startbtn.running{border-color:var(--red);color:#ff7a68;background:radial-gradient(circle at 50% 32%,#33130d,#170b08 68%);box-shadow:0 0 0 6px #0b0f12,0 0 0 7px var(--line2),0 0 26px rgba(255,70,50,.28)}
+.ignhint{font-family:var(--mono);font-size:11px;line-height:1.7;color:var(--dim);letter-spacing:.04em}
+.ignhint b{color:var(--mut);display:block;letter-spacing:.14em;font-size:10px}
+.volrow{display:flex;align-items:center;gap:12px;margin-top:16px}
+.volrow label{font-family:var(--mono);font-size:11px;color:var(--mut);letter-spacing:.1em}
+input[type=range]{flex:1;accent-color:var(--amber);height:40px;min-width:0}
+.drivecontrols{margin-top:14px}
+.pedals{display:grid;grid-template-columns:66px 1fr 1.45fr 66px;gap:12px;align-items:stretch}
+.pedal{position:relative;overflow:hidden;border-radius:14px;border:1px solid var(--line);background:linear-gradient(180deg,#171e24,#10151a);color:var(--ink);font-family:var(--cond);font-weight:700;letter-spacing:.07em;padding:14px 8px;min-height:104px;touch-action:none;user-select:none;-webkit-user-select:none;font-size:27px}
+.pedal::before{content:"";position:absolute;left:0;right:0;bottom:0;height:var(--fill,0%);background:linear-gradient(180deg,rgba(255,178,36,.08),rgba(255,178,36,.34));transition:height .06s linear}
+.pedal.brake::before{background:linear-gradient(180deg,rgba(255,70,50,.06),rgba(255,70,50,.32))}
+.pedal.brake.held{--fill:100%}
+.pedal span,.pedal small{position:relative;z-index:1}
+.pedal small{display:block;font-family:var(--mono);font-weight:400;font-size:10px;color:var(--dim);margin-top:6px;letter-spacing:.08em}
+.pedal:active,.pedal.held{border-color:var(--amber)}
+.pedal.brake:active,.pedal.brake.held{border-color:var(--red)}
+.pedal.gas{border-color:#4a3a12}
+.pedal.gas span{color:var(--amber)}
+.pedal.paddle{font-size:34px;padding:10px 2px;background:#0d1216}
+.pedal.paddle small{writing-mode:vertical-rl;margin:8px auto 0}
+.trimrow{display:flex;align-items:center;gap:12px;margin-top:8px;padding:2px 4px 0;font-family:var(--mono);font-size:10px;letter-spacing:.12em;color:var(--dim)}
+.trimrow b{color:var(--cyan);font-size:13px;min-width:44px;text-align:right}
+.trimrow input{height:32px;accent-color:var(--cyan)}
+.drawer{margin-top:16px;border:1px solid var(--line);border-radius:16px;background:linear-gradient(180deg,var(--panel2),var(--panel));overflow:hidden}
+.drawer summary{list-style:none;cursor:pointer;padding:17px 20px;display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center}
+.drawer summary::-webkit-details-marker{display:none}
+.drawer .dtitle{font-family:var(--cond);font-size:27px;font-weight:700;letter-spacing:.04em;text-transform:uppercase}
+.drawer .dsub{font-family:var(--mono);font-size:11px;color:var(--dim);letter-spacing:.06em}
+.drawer .dchev{margin-left:auto;font-family:var(--mono);color:var(--amber);font-size:18px;transition:transform .15s}
+.drawer[open ] .dchev{transform:rotate(180deg)}
+.drawerbody{padding:2px 20px 20px;border-top:1px solid var(--line)}
+.tele{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;margin-top:16px}
+.stat{background:#0b0f12;border:1px solid var(--line);border-radius:11px;padding:11px 13px}
+.stat .k{font-family:var(--mono);font-size:10px;letter-spacing:.13em;color:var(--dim)}
+.stat .v{font-family:var(--cond);font-size:33px;font-weight:700;margin-top:2px;font-variant-numeric:tabular-nums;line-height:1.1}
+.stat .v span{font-size:13px;color:var(--mut);font-weight:500}
+section.block{margin-top:44px;counter-increment:chapter}
+.drawerbody section.block{margin-top:26px;counter-increment:none}
+.drawerbody section.block>h2::before{content:"GARAGE / "}
+section.block>h2{font-family:var(--cond);font-size:34px;letter-spacing:.03em;text-transform:uppercase;color:var(--ink);font-weight:700;margin-bottom:8px;line-height:1.05}
+section.block>h2::before{content:counter(chapter,decimal-leading-zero) " / ";font-family:var(--mono);font-size:13px;color:var(--amber);letter-spacing:.1em;vertical-align:8px}
+section.block>h2.subhead{font-size:27px;margin-top:32px}
+section.block>h2.subhead::before{content:""}
+.lede{color:var(--mut);line-height:1.65;max-width:80ch;margin:0 0 16px;font-size:15.5px}
+.lede b{color:var(--ink)}
+code{font-family:var(--mono);font-size:.88em;background:#0b0f12;border:1px solid var(--line);border-radius:6px;padding:1px 6px;color:var(--cyan)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+ol.steps{margin:0;padding-left:22px;color:var(--mut);line-height:1.75}
+ol.steps b{color:var(--ink)}
+.btnrow{display:flex;flex-wrap:wrap;gap:10px;margin:14px 0}
+.btn{border-radius:11px;border:1px solid var(--line);background:#1d262e;color:var(--ink);font-weight:700;padding:12px 18px;font-size:14px}
+.btn.primary{background:var(--cyan);color:#03252b;border-color:var(--cyan)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.log{background:#050708;border:1px solid var(--line);border-radius:12px;padding:12px 14px;font-family:var(--mono);font-size:12px;line-height:1.65;color:#9fd8a8;height:100%;min-height:190px;overflow-y:auto;white-space:pre-wrap;word-break:break-all}
+.log .dim{color:var(--dim)}
+.pipe{display:grid;grid-template-columns:repeat(5,1fr);gap:0;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--panel)}
+.pipe .stage{padding:16px 15px;border-right:1px solid var(--line);border-top:3px solid var(--amber)}
+.pipe .stage:last-child{border-right:0}
+.pipe .stage b{display:block;font-family:var(--cond);font-size:20px;letter-spacing:.03em;margin-bottom:7px;text-transform:uppercase}
+.pipe .stage span{color:var(--mut);font-size:13px;line-height:1.55;display:block}
+.pipe .arr{display:none}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:11px 12px;border-bottom:1px solid var(--line);vertical-align:top;line-height:1.5}
+th{font-family:var(--mono);font-size:11px;letter-spacing:.1em;color:var(--dim);text-transform:uppercase}
+td{color:var(--mut)} td b,td:first-child{color:var(--ink)}
+tr.rec td{background:rgba(255,178,36,.055)}
+.tag{display:inline-block;font-family:var(--mono);font-size:10px;letter-spacing:.08em;padding:3px 8px;border-radius:999px;border:1px solid var(--amber);color:var(--amber);margin-left:8px;vertical-align:2px}
+.tag.cyan{border-color:var(--cyan);color:var(--cyan)}
+.bom h3{margin:0 0 4px;font-family:var(--cond);font-size:23px;letter-spacing:.03em;text-transform:uppercase}
+.bom .total{font-family:var(--mono);color:var(--amber);font-size:13px;margin-bottom:10px}
+.bom table td,.bom table th{padding:7px 6px;font-size:13px}
+.bom td:last-child,.bom th:last-child{text-align:right;white-space:nowrap;font-family:var(--mono)}
+.latrow{display:grid;grid-template-columns:230px 1fr 110px;gap:14px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line);font-size:14px}
+.latrow:last-child{border-bottom:0}
+.latrow .lname{color:var(--ink);font-weight:700}
+.latrow .lname span{display:block;font-weight:400;color:var(--dim);font-size:12px;margin-top:2px;line-height:1.45}
+.bar{height:12px;background:#0b0f12;border:1px solid #1d262e;border-radius:3px;overflow:hidden}
+.bar i{display:block;height:100%;background:repeating-linear-gradient(90deg,var(--green) 0 7px,rgba(0,0,0,.35) 7px 9px)}
+.bar i.mid{background:repeating-linear-gradient(90deg,var(--amber) 0 7px,rgba(0,0,0,.35) 7px 9px)}
+.bar i.bad{background:repeating-linear-gradient(90deg,var(--red) 0 7px,rgba(0,0,0,.35) 7px 9px)}
+.latrow .lval{font-family:var(--mono);text-align:right;color:var(--cyan);font-size:13px}
+.note{background:#111a0e;border:1px solid #2c3a22;border-radius:12px;padding:14px 16px;color:#c4d6b4;line-height:1.6;font-size:14px;margin-top:16px}
+.note.warn{background:#211806;border-color:#4a3a12;color:#ecd9a8}
+.note b{color:#fff}
+ul.tight{margin:0;padding-left:20px;color:var(--mut);line-height:1.75}
+ul.tight b{color:var(--ink)}
+footer{margin-top:48px;color:var(--dim);font-size:13px;line-height:1.7;border-top:1px solid var(--line);padding-top:16px}
+kbd{font-family:var(--mono);font-size:11px;border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:1px 6px;background:#0b0f12;color:var(--ink)}
+/* Charm gauge pod */
 #charm{display:none}
-html[data-hatch-target="charm"],html[data-hatch-target="charm"] body{height:100%;overflow:hidden;background:#000;overscroll-behavior:none}
+html[data-hatch-target="charm"] body{background:#000}
 html[data-hatch-target="charm"] #app{display:none}
-html[data-hatch-target="charm"] #charm{display:block;position:fixed;inset:0;overflow:hidden}
-#cf{position:absolute;left:50%;top:50%;width:480px;height:480px;margin:-240px 0 0 -240px;padding:16px;display:grid;grid-template-rows:88px minmax(0,1fr) 132px;gap:12px;background:#000;user-select:none;-webkit-user-select:none;touch-action:none;overflow:hidden}
-.ctop{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-.cbtn{border-radius:18px;border:2px solid var(--line);background:#141a1f;font-size:24px;font-weight:900;line-height:1.1}
-.cbtn small{display:block;font-family:var(--mono);font-size:12px;font-weight:600;color:var(--amber);margin-top:2px;letter-spacing:.08em}
-#cPreset{border-color:var(--amber);background:#221a08}
-.cstart{background:var(--amber);color:#1a1200;border-color:var(--amber)}
-.cstart[aria-pressed="true"]{background:var(--red);border-color:var(--red);color:#fff}
-.cmid{display:grid;grid-template-columns:150px minmax(0,1fr);gap:12px;align-items:center;min-height:0}
-.cgear{font-size:150px;font-weight:900;line-height:1;text-align:center;font-variant-numeric:tabular-nums}
-.crpm{font-family:var(--mono);font-size:38px;font-weight:700;color:var(--amber);font-variant-numeric:tabular-nums}
-.crpm small{font-size:16px;color:var(--mut)}
-.cbar{height:18px;border-radius:9px;background:#161c21;overflow:hidden;margin:8px 0;border:1px solid var(--line)}
-.cbar i{display:block;height:100%;width:0;background:var(--green)}
-.cbar i.hot{background:var(--red)}
-.cspeed{font-family:var(--mono);font-size:20px}
-.cstat{font-family:var(--mono);font-size:14px;color:var(--mut);margin-top:6px;letter-spacing:.06em;min-height:1.2em}
-.cbtns{display:grid;grid-template-columns:1fr 1fr 1.3fr 1fr;gap:10px}
-.cbtns button{border-radius:18px;border:2px solid var(--line);background:#141a1f;font-size:22px;font-weight:900;touch-action:none;-webkit-touch-callout:none}
-.cbtns #cDown,.cbtns #cUp{font-size:40px}
-.cbtns .rev{background:var(--amber);color:#1a1200;border-color:var(--amber)}
-.cbtns .held{outline:4px solid var(--ink);outline-offset:-8px}
-#cBrake.held{background:#3a120c;border-color:var(--red)}
+html[data-hatch-target="charm"] #charm{display:block}
+#charmFrame{position:fixed;left:50%;top:50%;width:480px;height:480px;background:#000;color:var(--ink);font-family:var(--sans);touch-action:manipulation;user-select:none;-webkit-user-select:none;overflow:hidden}
+#charmGauge{position:absolute;inset:0;width:480px;height:480px}
+#charmFrame .cgear{position:absolute;left:0;right:0;top:140px;text-align:center;font-family:var(--cond);font-size:132px;font-weight:700;line-height:1}
+#charmFrame .crpm{position:absolute;left:0;right:0;top:276px;text-align:center;font-family:var(--mono);font-size:27px;color:var(--amber)}
+#charmFrame .cspeed{position:absolute;left:0;right:0;top:310px;text-align:center;font-family:var(--mono);font-size:15px;color:var(--mut)}
+#charmFrame .cstart{position:absolute;left:52px;top:80px;width:104px;height:104px;border-radius:50%;border:3px solid var(--amber);background:#171106;color:var(--amber);font-family:var(--cond);font-size:22px;font-weight:700;letter-spacing:.06em}
+#charmFrame .cpreset{position:absolute;right:48px;top:84px;width:118px;height:96px;border-radius:20px;border:2px solid var(--amber);background:#221a08;color:var(--ink);font-family:var(--cond);font-size:32px;font-weight:700}
+#charmFrame .cpreset small{display:block;font-size:12px;color:var(--amber);font-family:var(--mono);margin-top:2px}
+#charmFrame .cbtns{position:absolute;left:48px;right:48px;bottom:44px;display:flex;gap:12px}
+#charmFrame .cbtns button{flex:1;height:100px;border-radius:20px;border:1px solid var(--line2);background:rgba(20,26,31,.92);color:var(--ink);font-family:var(--cond);font-size:34px;font-weight:700;touch-action:none}
+#charmFrame .cbtns button.rev{background:var(--amber);color:#1a1200;flex:1.5;font-size:27px;letter-spacing:.05em}
+@media (max-width:900px){
+  .cluster{grid-template-columns:1fr}
+  .grid2,.grid3{grid-template-columns:1fr}
+  .pipe{grid-template-columns:1fr}
+  .pipe .stage{border-right:0;border-bottom:1px solid var(--line)}
+  .tele{grid-template-columns:repeat(3,1fr)}
+  .latrow{grid-template-columns:1fr;gap:6px}
+  .latrow .lval{text-align:left}
+  .tablewrap tr{display:block;padding:10px 0;border-bottom:1px solid var(--line)}
+  .tablewrap th{display:none}
+  .tablewrap td{display:block;border:0;padding:4px 2px}
+  .tablewrap td:first-child{font-size:16px;font-weight:900;padding-bottom:6px}
+}
+@media (max-width:640px){
+  .wrap{padding:12px 12px 56px}
+  .led{width:22px}
+  .sourcebadge{top:40px;left:12px}
+  .presets{grid-template-columns:repeat(3,1fr)}
+  .ignrow{justify-content:center}
+  .drivecontrols{background:rgba(9,12,15,.6);border:1px solid var(--line);border-radius:18px;padding:10px}
+  .pedals{grid-template-columns:52px 1fr 1.3fr 52px;gap:8px}
+  .pedal{min-height:92px;font-size:19px;letter-spacing:.03em;padding:12px 4px}.pedal span{white-space:nowrap}.pedal small{font-size:8.5px}
+  .tele{grid-template-columns:repeat(2,1fr)}
+  .drawerbody{padding:2px 14px 16px}
+  section.block>h2{font-size:29px}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>
 <body>
 <div id="app" class="wrap">
-  <header>
-    <h1>EV Engine Sound <span>Simulator</span></h1>
-    <div class="statusrow">
-      <span class="pill" id="pillAudio" role="status" aria-live="polite"><span class="dot" aria-hidden="true"></span>AUDIO <b>OFF</b></span>
-      <span class="pill on" id="pillSource"><span class="dot" aria-hidden="true"></span>SOURCE <b>DEMO DRIVE</b></span>
-      <span class="pill" id="pillObd" role="status" aria-live="polite"><span class="dot" aria-hidden="true"></span>OBD <b>NOT CONNECTED</b></span>
-      <span class="pill">OUTPUT LATENCY <b id="latOut">n/a</b></span>
-    </div>
-  </header>
-  <main>
+
+  <div class="statusrow">
+    <span class="pill" id="pillAudio"><span class="dot"></span>AUDIO <b>OFF</b></span>
+    <span class="pill on" id="pillSource"><span class="dot"></span>SOURCE <b>DEMO DRIVE</b></span>
+    <span class="pill" id="pillObd"><span class="dot"></span>OBD <b>NOT CONNECTED</b></span>
+    <span class="spacer"></span>
+    <span class="pill">OUTPUT LATENCY <b id="latOut">-</b></span>
+  </div>
+
   <div class="cluster">
     <div class="card tachcard">
-      <div class="gearflash" id="gearFlash" aria-hidden="true"></div>
-      <canvas id="tach" role="img" aria-label="Tachometer. The same RPM, speed and gear values are listed in the telemetry below."></canvas>
-    </div>
-    <div class="card" id="controls">
-      <h2>Engine</h2>
-      <div class="presets" id="presets" role="group" aria-label="Engine preset"></div>
-      <p class="seglabel" id="srcLbl">SIGNAL SOURCE</p>
-      <div class="seg" id="sourceSeg" role="group" aria-labelledby="srcLbl">
-        <button type="button" data-v="demo" aria-pressed="true">Demo drive</button>
-        <button type="button" data-v="obd" aria-pressed="false">OBD-II live</button>
+      <div class="shiftlights" id="shiftLights" aria-hidden="true"><i class="led"></i><i class="led"></i><i class="led"></i><i class="led"></i><i class="led"></i><i class="led"></i><i class="led"></i><i class="led"></i><i class="led"></i><i class="led"></i></div>
+      <div class="sourcebadge" id="sourceBadge">SIMULATED</div>
+      <div class="gearflash" id="gearFlash">SHIFT</div>
+      <canvas id="tach" width="880" height="620" aria-label="Tachometer with gear and speed"></canvas>
+      <div class="tracewrap">
+        <div class="tracelabel"><span><span class="amber">RPM</span> TRACE · 8 S</span><span class="cyan">THROTTLE</span></div>
+        <canvas id="trace" width="880" height="128" aria-label="Rolling rpm and throttle trace"></canvas>
       </div>
-      <p class="seglabel" id="gbLbl">GEARBOX</p>
-      <div class="seg" id="gearSeg" role="group" aria-labelledby="gbLbl">
-        <button type="button" data-v="auto" aria-pressed="true">e-Shift auto</button>
-        <button type="button" data-v="manual" aria-pressed="false">Paddles</button>
-        <button type="button" data-v="direct" aria-pressed="false">Direct RPM</button>
-      </div>
-      <button type="button" class="startbtn" id="startBtn" aria-pressed="false">START ENGINE</button>
-      <div class="volrow"><label for="vol">VOLUME</label><input type="range" id="vol" min="0" max="100" value="35"><output id="volVal" for="vol">35%</output></div>
     </div>
-  </div>
-  <div class="pedals" role="group" aria-label="Driving controls">
-    <button type="button" class="pedal shift" id="shiftDown" aria-label="Shift down, comma key">&minus;<small>SHIFT ,</small></button>
-    <button type="button" class="pedal brake" id="brakeBtn" aria-pressed="false">BRAKE<small>HOLD &middot; &darr;</small></button>
-    <button type="button" class="pedal gas" id="gasBtn" aria-pressed="false">GAS<small>HOLD &middot; &uarr;</small></button>
-    <button type="button" class="pedal shift" id="shiftUp" aria-label="Shift up, period key">+<small>SHIFT .</small></button>
-    <div class="throttlebox"><label for="throttle" class="tlabel"><span>THROTTLE (PARTIAL)</span><b id="thrVal">0%</b></label><input type="range" id="throttle" min="0" max="100" value="0"></div>
-  </div>
-  <section class="tele" aria-label="Telemetry">
-    <div class="stat"><div class="k">RPM</div><div class="v" id="tRpm">0</div></div>
-    <div class="stat"><div class="k">SPEED</div><div class="v"><span id="tSpeed">0</span><small>km/h</small></div></div>
-    <div class="stat"><div class="k">GEAR</div><div class="v" id="tGear">1</div></div>
-    <div class="stat"><div class="k">THROTTLE</div><div class="v"><span id="tThr">0</span><small>%</small></div></div>
-    <div class="stat"><div class="k">FIRING</div><div class="v"><span id="tFire">0</span><small>Hz</small></div></div>
-    <div class="stat"><div class="k">LOAD</div><div class="v" id="tLoad">0%</div></div>
-    <div class="stat"><div class="k">OBD RTT</div><div class="v"><span id="tPoll">-</span><small>ms</small></div></div>
-    <div class="stat"><div class="k">DATA AGE</div><div class="v"><span id="tAge">-</span><small>ms</small></div></div>
-  </section>
-  <p class="sr" id="srLive" aria-live="polite"></p>
 
-  <section class="block" id="obd" aria-labelledby="obdH">
-    <h2 id="obdH">Connect to the car: OBD-II over Bluetooth LE</h2>
-    <p class="lede">Plug a <b>BLE ELM327 adapter</b> into the OBD-II port. The page looks for the adapter's serial service (<code>FFF0</code>, <code>FFE0</code>, <code>18F0</code>, Nordic UART and others), reads only Mode 01 PIDs, and never writes to the car.</p>
+    <div class="card rail">
+      <h2>Engine <span>keys 1-6</span></h2>
+      <div class="presets" id="presets" role="group" aria-label="Engine preset"></div>
+
+      <p class="seglabel">SIGNAL SOURCE</p>
+      <div class="seg" id="sourceSeg" role="group" aria-label="Signal source">
+        <button data-source="demo" aria-pressed="true">Demo drive</button>
+        <button data-source="obd" aria-pressed="false">OBD-II live</button>
+      </div>
+
+      <p class="seglabel">GEARBOX</p>
+      <div class="seg" id="gearSeg" role="group" aria-label="Gearbox mode">
+        <button data-gearbox="auto" aria-pressed="true">e-Shift auto</button>
+        <button data-gearbox="manual" aria-pressed="false">Paddles</button>
+        <button data-gearbox="direct" aria-pressed="false">Direct RPM</button>
+      </div>
+
+      <div class="ignrow">
+        <button class="startbtn" id="startBtn">START<br>ENGINE</button>
+        <div class="ignhint"><b>IGNITION</b>Needle sweep, then idle.<br>Hold GAS to rev and drive.<br>Space starts and stops.</div>
+      </div>
+      <div class="volrow">
+        <label for="vol">VOLUME</label>
+        <input type="range" id="vol" min="0" max="100" value="55" aria-label="Volume">
+      </div>
+    </div>
+  </div>
+
+  <div class="drivecontrols">
+    <div class="pedals">
+      <button class="pedal paddle" id="shiftDown" aria-label="Shift down">-<small>SHIFT ,</small></button>
+      <button class="pedal brake" id="brakeBtn"><span>BRAKE</span><small>HOLD · DOWN ARROW</small></button>
+      <button class="pedal gas" id="gasBtn"><span>GAS</span><small>PRESS AND HOLD · UP ARROW</small></button>
+      <button class="pedal paddle" id="shiftUp" aria-label="Shift up">+<small>SHIFT .</small></button>
+    </div>
+    <div class="trimrow">
+      <span>THROTTLE TRIM</span>
+      <input type="range" id="throttle" min="0" max="100" value="0" aria-label="Throttle trim slider">
+      <b id="thrVal">0%</b>
+    </div>
+  </div>
+
+  <details class="drawer" id="garageDrawer">
+    <summary>
+      <span class="dtitle">Garage / diagnostics</span>
+      <span class="dsub" id="drawerState">TELEMETRY · OBD-II BLUETOOTH · ADAPTER LOG</span>
+      <span class="dchev" aria-hidden="true">▾</span>
+    </summary>
+    <div class="drawerbody">
+  <div class="tele">
+    <div class="stat"><div class="k">RPM</div><div class="v" id="tRpm">0</div></div>
+    <div class="stat"><div class="k">SPEED</div><div class="v" id="tSpeed">0 <span>km/h</span></div></div>
+    <div class="stat"><div class="k">GEAR</div><div class="v" id="tGear">1</div></div>
+    <div class="stat"><div class="k">THROTTLE</div><div class="v" id="tThr">0<span>%</span></div></div>
+    <div class="stat"><div class="k">FIRING FREQ</div><div class="v" id="tFire">0 <span>Hz</span></div></div>
+    <div class="stat"><div class="k">OBD POLL</div><div class="v" id="tPoll">-</div></div>
+  </div>
+
+  <section class="block" id="obd">
+    <h2>Connect to the car: OBD-II over Bluetooth LE</h2>
+    <p class="lede">Plug a <b>BLE ELM327 adapter</b> into the OBD-II port, then connect. This page speaks the ELM327 AT-command protocol over the adapter's serial characteristic, the common clones expose service <code>0xFFF0</code> or <code>0xFFE0</code> (characteristic <code>0xFFE1</code>), better adapters also offer the Nordic UART service. It polls three read-only Mode&nbsp;01 PIDs in rotation: <code>010C</code> RPM, <code>010D</code> speed, <code>0111</code> throttle. Nothing is written to the car.</p>
     <div class="grid2">
       <div class="card">
         <ol class="steps">
-          <li><b>Park, car on,</b> adapter in the port.</li>
-          <li><b>Chrome</b> on Android, Windows, macOS or ChromeOS over https or localhost. Safari and iOS have no Web Bluetooth; use Demo drive there.</li>
-          <li><b>Connect</b> and pick the adapter. Init: <code>ATZ ATE0 ATL0 ATS0 ATH0 ATAT2 ATST32 ATSP0</code>, then <code>0100</code>/<code>0140</code> to learn supported PIDs.</li>
-          <li>Polling is weighted: pedal or throttle most often, then speed; RPM only often in Direct mode. Unsupported PIDs drop out after three misses.</li>
-          <li><b>EVs:</b> many return <code>NO DATA</code> for RPM. e-Shift derives virtual RPM from speed and the virtual gear.</li>
+          <li><b>Park, car on.</b> Adapter in the OBD-II port (usually under the dash, driver side).</li>
+          <li><b>Use Chrome</b> on Android, Windows, macOS or ChromeOS. Web Bluetooth does not exist in Safari/iOS, on iPhone, use Demo drive here, or the ESP32 build below.</li>
+          <li><b>Tap Connect</b> and pick your adapter (OBDLink, vLinker, “OBDII”, “ELM327”…).</li>
+          <li>Init runs <code>ATZ ATE0 ATL0 ATS0 ATH0 ATSP0</code>, then PID polling starts. Watch the log.</li>
+          <li><b>EV reality check:</b> many EVs answer speed and throttle but return <code>NO DATA</code> for RPM (there is no crankshaft). That is fine, e-Shift mode derives virtual RPM from speed + virtual gear, Hyundai N–style. Direct RPM is for ICE/hybrid donors.</li>
         </ol>
         <div class="btnrow">
-          <button type="button" class="btn primary" id="obdConnect">Connect OBD adapter</button>
-          <button type="button" class="btn" id="obdDisconnect" disabled>Disconnect</button>
+          <button class="btn primary" id="obdConnect">Connect OBD adapter</button>
+          <button class="btn" id="obdDisconnect" disabled>Disconnect</button>
         </div>
-        <p class="hint" id="obdHint"></p>
-        <p class="stats" id="obdStats">No samples yet.</p>
+        <p class="lede" style="margin:0" id="obdHint"></p>
       </div>
-      <div class="log" id="obdLog" tabindex="0" role="log" aria-label="OBD adapter log"><div class="dim">OBD log: state changes and errors appear here, not every poll.
-Demo drive needs no car: START ENGINE, then hold GAS or the up arrow.</div></div>
+      <div class="log" id="obdLog" aria-live="polite"><span class="dim">OBD log: adapter traffic will appear here.
+Demo drive works with no car at all: START ENGINE, then hold ↑ or drag the throttle.</span></div>
     </div>
-    <div class="note warn"><b>Safety:</b> set up while parked, route audio by wire if you can, and never operate the phone while driving. This is a sound toy that only reads PIDs; it is not a vehicle control.</div>
+    <div class="note warn"><b>Safety:</b> set this up parked, route audio by wire if you can, and don't operate the phone while driving. A passenger or a fixed mount should run it. This is a sound toy, not a vehicle control, it only reads PIDs.</div>
   </section>
 
-  <details class="block info">
-    <summary>How the sound is made</summary>
-    <p class="lede">Procedural, no samples. An <b>AudioWorklet</b> runs the model on the audio thread; if worklet creation fails, an oscillator fallback keeps it audible.</p>
-    <ul class="tight">
-      <li><b>Firing events:</b> each preset has N cylinders spread over a 720 degree cycle, each assigned to an exhaust bank. A crossplane V8 alternates banks unevenly (L R L R R L R L), which is where its burble comes from; banks are panned left and right.</li>
-      <li><b>Pulses:</b> every firing drops an impulse into a two-pole shaper (alpha-function blowdown pulse) whose width narrows with load and RPM, plus a burst of combustion noise.</li>
-      <li><b>Exhaust:</b> a per-bank waveguide pipe (delay line with damped, inverted feedback) and two body resonances, then a muffler lowpass that opens with load and closes on overrun.</li>
-      <li><b>Intake and mechanical:</b> pulse-modulated intake noise through a resonance that tracks RPM; valvetrain ticks per firing and a crank-order hum.</li>
-      <li><b>Dynamics:</b> RPM is extrapolated from the control rate (slope times elapsed time, capped at 60 ms) and smoothed with a two-pole follower. Ignition cut skips firings for shifts and the limiter; overrun thins the pulses and adds random afterfire pops.</li>
-      <li><b>Safety:</b> DC blocker, peak limiter and soft clip inside the worklet, a DynamicsCompressor after it, master gain ramps on start, stop, preset change and tab hide.</li>
-    </ul>
+    </div>
   </details>
-  <details class="block info">
-    <summary>OBD latency pipeline</summary>
-    <ul class="tight">
-      <li><b>Single-reply requests:</b> PIDs are sent as <code>010D1</code>, so the ELM327 returns after the first ECU answer instead of waiting out its timeout. If the adapter answers <code>?</code> the suffix is dropped automatically.</li>
-      <li><b>Incremental parsing:</b> notifications are decoded as a stream and split on the <code>&gt;</code> prompt. Values are parsed by content (<code>41 0D ..</code>), so a late reply can never land in the wrong signal.</li>
-      <li><b>Timestamps and extrapolation:</b> each sample is stamped at the midpoint of its round trip; between samples speed is extrapolated up to 350 ms and pedal up to 120 ms, clamped.</li>
-      <li><b>Stale data:</b> after 1.2 s without fresh data the status turns to STALE and throttle fades to zero so a dead link cannot leave the engine screaming.</li>
-      <li><b>Adaptive timeout:</b> four times the measured round trip plus 120 ms. Eight timeouts in a row trigger a warm re-init; a dropped BLE link is retried three times with backoff.</li>
-      <li>Realistic budget: 30 to 100 ms per PID on a good adapter, plus 5 to 25 ms wired output. Car Bluetooth audio adds 100 to 250 ms; use AUX or USB audio.</li>
-    </ul>
-  </details>
-  <details class="block info">
-    <summary>Virtual e-Shift</summary>
-    <ul class="tight">
-      <li>8 ratios (3.60 to 0.62), final drive 3.20, 2.05 m tyre circumference: first gear tops out near 75 km/h at a 7,000 rpm redline.</li>
-      <li>Demo physics: 1,900 kg, torque curve times ratio, traction limit, aero and rolling drag, brakes, and engine braking on lift.</li>
-      <li><b>Auto:</b> upshift point scales with throttle (about 2,200 rpm cruising to redline at full load), downshift point with hysteresis and a guard that the lower gear will not immediately upshift again; kickdown on a fast pedal stab.</li>
-      <li><b>Upshift:</b> 85 ms ignition cut and torque cut, RPM falls to the new gear, torque ramps back in. <b>Downshift:</b> throttle blip to just above the new gear RPM, then lock-up.</li>
-      <li><b>Paddles:</b> over-rev downshifts are refused; Neutral only below 5 km/h; the limiter bounces at redline and fuel is cut above it.</li>
-      <li><b>Direct:</b> raw OBD RPM drives the synth when the car reports it; otherwise the engine free-revs from the pedal.</li>
-    </ul>
-  </details>
-  <details class="block info">
-    <summary>Hardware notes</summary>
-    <ul class="tight">
-      <li><b>Phone plus BLE ELM327:</b> prototype now, about 60 to 120 ms end to end with wired audio.</li>
-      <li><b>ESP32-S3 plus CAN transceiver plus I2S DAC:</b> broadcast CAN frames every 10 to 20 ms, roughly 10 to 25 ms end to end, but needs per-car CAN decoding.</li>
-      <li>OBD pin 16 is always-on 12 V. Any permanent box needs an automotive buck converter and a sleep strategy so it does not drain the 12 V battery.</li>
-    </ul>
-  </details>
-  </main>
+
+  <section class="block">
+    <h2>How the sound is made: cylinders into a pipe, no samples</h2>
+    <p class="lede">Clean-room procedural model: each cylinder firing is a pressure pulse; the exhaust is a resonant pipe those pulses ring. Firing frequency is <b>RPM ÷ 60 × pulses-per-rev</b> (a 4-stroke fires each cylinder once per two revolutions, so a V8 at 6,000&nbsp;rpm pulses at 400&nbsp;Hz). Everything runs in an <b>AudioWorklet</b> on the audio thread.</p>
+    <div class="pipe">
+      <div class="stage"><b>1 · Pulse table</b><span>One firing cycle, precomputed per engine into a 2,048-sample wavetable (harmonic recipe + decay). Crossplane V8 gets an uneven burble pattern; V12 is near-even.</span></div>
+      <div class="arr">→</div>
+      <div class="stage"><b>2 · Phase oscillator</b><span>Table read at firing frequency with linear interpolation, plus a half-rate sub pulse for body. Throttle opens a one-pole lowpass, load sounds brighter, lift-off goes muffled.</span></div>
+      <div class="arr">→</div>
+      <div class="stage"><b>3 · Pipe resonators</b><span>Two state-variable bandpass filters stand in for exhaust pipe lengths; their frequencies are per-engine and rise slightly with throttle.</span></div>
+      <div class="arr">→</div>
+      <div class="stage"><b>4 · Noise + crackle</b><span>LCG noise (no <code>Math.random</code> in render) gated by the pulse envelope for breath; random pops on overrun when throttle closes at high rpm.</span></div>
+      <div class="arr">→</div>
+      <div class="stage"><b>5 · Shift cut</b><span>e-Shift dips gain ~120&nbsp;ms on upshift (torque cut) and blips rpm on downshift, so the ear hears a gearbox the EV doesn't have.</span></div>
+    </div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card">
+        <h2>Optimizations in this build</h2>
+        <ul class="tight">
+          <li><b>AudioWorklet, 128-sample blocks</b> (2.7&nbsp;ms at 48&nbsp;kHz), synthesis never blocks on UI or Bluetooth.</li>
+          <li><b>Precomputed tables:</b> 6 engines × 2,048 floats ≈ 48&nbsp;KB, built once at startup.</li>
+          <li><b>Zero allocation in <code>process()</code></b>, no arrays, objects or strings; state is scalars and preallocated tables.</li>
+          <li><b>Coefficients per block, not per sample;</b> rpm/throttle smoothed with one-pole filters to kill zipper noise.</li>
+          <li><b>Parameters via AudioParams</b> (k-rate), updated at ~30&nbsp;Hz from the UI thread.</li>
+          <li><b><code>latencyHint: "interactive"</code></b>, 48&nbsp;kHz; measured output latency shown in the status bar.</li>
+          <li>Fallback oscillator synth if AudioWorklet is unavailable, so it still makes noise.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h2>Virtual e-Shift</h2>
+        <ul class="tight">
+          <li>8 virtual ratios + final drive + tyre circumference map road speed → virtual rpm per gear.</li>
+          <li><b>Auto:</b> upshift near redline under load, downshift when rpm sags; shift cut + torque dip.</li>
+          <li><b>Paddles:</b> <kbd>,</kbd> / <kbd>.</kbd> or the −/+ buttons; downshift blips, limiter bounces at redline.</li>
+          <li><b>Direct:</b> raw OBD RPM drives the synth (ICE/hybrid, or EVs that report motor rpm).</li>
+          <li>Stationary throttle flare in neutral/1st so it revs at a standstill like the real thing.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="block">
+    <h2>Compute hardware: phone vs Pi vs ESP32-S3</h2>
+    <p class="lede">The synth itself is nearly free: one wavetable oscillator, noise, two biquad-class filters ≈ <b>under 0.5% of a phone core</b>, under 5% of an ESP32-S3 at 48&nbsp;kHz. Compute is not the constraint, <b>input latency (OBD polling) and output latency (Bluetooth audio) are.</b> So the recommendation optimizes the signal path, not FLOPS.</p>
+    <div class="card tablewrap">
+      <table>
+        <tr><th style="width:17%">Platform</th><th>Signal path</th><th>End-to-end latency</th><th>Verdict</th></tr>
+        <tr class="rec"><td><b>Phone (this page)</b><span class="tag">PROTOTYPE NOW</span></td>
+          <td>BLE ELM327 → Web Bluetooth → AudioWorklet → wired AUX/USB-C audio</td>
+          <td><b>~60–120 ms</b> wired. 200–350 ms over car Bluetooth A2DP, shifts feel drunk.</td>
+          <td>Zero new hardware if you own an adapter. Android/desktop Chrome only. Perfect for tuning presets and gearbox feel.</td></tr>
+        <tr class="rec"><td><b>ESP32-S3 + CAN</b><span class="tag">PRODUCT</span></td>
+          <td>OBD CAN pins direct (500 kbit/s) → I2S DAC → amp/AUX. No ELM327, no polling queue.</td>
+          <td><b>~8–20 ms</b>. CAN frames arrive every 10–20 ms; I2S buffer 2×128 samples ≈ 5 ms.</td>
+          <td>The right dedicated box: instant-on, ~1 W, fixed-point port of the same table synth. Needs per-car CAN message reverse-engineering (speed/throttle IDs vary; some EVs encrypt or gateway them).</td></tr>
+        <tr><td><b>Raspberry Pi 5</b></td>
+          <td>USB/BLE ELM327 or CAN HAT → ALSA → DAC HAT</td>
+          <td>~30–70 ms with CAN HAT + low-latency ALSA; worse over BLE polling.</td>
+          <td>Overkill: 5–8 W, 20 s boot, SD-card fragility in a hot car, shutdown corruption risk. Only wins if you want a screen + rapid iteration in Python/C++.</td></tr>
+        <tr><td><b>ESP32-S3 + BLE ELM327</b></td>
+          <td>Same dongle as phone, ESP32 as BLE central → I2S DAC</td>
+          <td>~50–110 ms, polling-bound, same as phone.</td>
+          <td>Good middle step: dedicated box, no CAN reverse-engineering, works on any car that answers PIDs. Latency ceiling is the ELM327, not the chip.</td></tr>
+      </table>
+    </div>
+
+    <h2 class="subhead">Latency budget: where the milliseconds go</h2>
+    <p class="lede">Human threshold: throttle-to-sound lag under ~50&nbsp;ms feels connected; over ~120&nbsp;ms the sound clearly trails the pedal. OEM systems (Hyundai N e-Shift, Porsche) read CAN inside the car and drive speakers directly, that's the bar.</p>
+    <div class="card">
+      <div class="latrow"><div class="lname">ELM327 PID poll<span>One request/response per PID over BLE; 3 PIDs round-robin. Cheap clones are slower and drop frames.</span></div><div class="bar"><i class="mid" style="width:38%"></i></div><div class="lval">30–100 ms</div></div>
+      <div class="latrow"><div class="lname">CAN bus direct<span>Broadcast speed/throttle frames, no request queue (ESP32 build).</span></div><div class="bar"><i style="width:6%"></i></div><div class="lval">5–20 ms</div></div>
+      <div class="latrow"><div class="lname">Synthesis block<span>128 samples @ 48 kHz in AudioWorklet / I2S DMA.</span></div><div class="bar"><i style="width:3%"></i></div><div class="lval">2.7 ms</div></div>
+      <div class="latrow"><div class="lname">Phone audio output<span>baseLatency + outputLatency, wired. Shown live in the status bar above.</span></div><div class="bar"><i style="width:8%"></i></div><div class="lval">5–25 ms</div></div>
+      <div class="latrow"><div class="lname">Car Bluetooth A2DP<span>The killer. Codec + jitter buffer. Avoid for this; use AUX, USB audio, or a dedicated speaker.</span></div><div class="bar"><i class="bad" style="width:100%"></i></div><div class="lval">100–250 ms</div></div>
+      <div class="latrow"><div class="lname">Dedicated speaker / amp<span>Wired I2S DAC → class-D amp, ESP32 build.</span></div><div class="bar"><i style="width:3%"></i></div><div class="lval">~3 ms</div></div>
+    </div>
+    <div class="note"><b>Optimized path:</b> prototype and tune on the phone with <b>wired audio</b>; if it earns a permanent install, port the identical wavetable synth to <b>ESP32-S3 + CAN transceiver + I2S DAC</b> and spend the effort on per-car CAN decoding, not more compute. Skip the Pi unless you want a dashboard screen.</div>
+  </section>
+
+  <section class="block">
+    <h2>Bill of materials</h2>
+    <p class="lede">Approximate US street prices, late 2026, check before buying; adapter quality matters more than price tier here. A $15 clone ELM327 often polls at half the rate of a vLinker/OBDLink and some lie about BLE service UUIDs.</p>
+    <div class="grid3">
+      <div class="card bom">
+        <h3>A · Phone prototype</h3>
+        <div class="total">≈ $55–160 · uses your phone</div>
+        <table>
+          <tr><th>Part</th><th>~USD</th></tr>
+          <tr><td>vLinker MC+ BLE adapter <span style="color:var(--dim)">(or OBDLink MX+ ≈ $140, faster + sleep mode)</span></td><td>55</td></tr>
+          <tr><td>USB-C → 3.5 mm DAC dongle (wired audio out)</td><td>10</td></tr>
+          <tr><td>AUX cable / ground-loop isolator</td><td>12</td></tr>
+          <tr><td>Phone mount (fixed, not handheld)</td><td>20</td></tr>
+        </table>
+      </div>
+      <div class="card bom">
+        <h3>B · ESP32-S3 dedicated box</h3>
+        <div class="total">≈ $45–80 · best latency</div>
+        <table>
+          <tr><th>Part</th><th>~USD</th></tr>
+          <tr><td>ESP32-S3 dev board (8 MB PSRAM not needed; tables fit SRAM)</td><td>12</td></tr>
+          <tr><td>CAN transceiver module (TJA1051 / SN65HVD230)</td><td>6</td></tr>
+          <tr><td>OBD-II pigtail cable (CAN H/L + 12 V)</td><td>9</td></tr>
+          <tr><td>PCM5102 I2S DAC module</td><td>8</td></tr>
+          <tr><td>MAX98357A I2S amp + small speaker, or AUX out</td><td>7</td></tr>
+          <tr><td>12 V → 5 V buck converter (automotive-rated)</td><td>8</td></tr>
+          <tr><td>Enclosure, paddle buttons, wiring</td><td>12</td></tr>
+        </table>
+      </div>
+      <div class="card bom">
+        <h3>C · Raspberry Pi 5</h3>
+        <div class="total">≈ $120–190 · only with screen</div>
+        <table>
+          <tr><th>Part</th><th>~USD</th></tr>
+          <tr><td>Pi 5 4 GB + cooler</td><td>70</td></tr>
+          <tr><td>CAN HAT (MCP2518FD) or BLE adapter</td><td>30</td></tr>
+          <tr><td>I2S DAC HAT</td><td>30</td></tr>
+          <tr><td>12 V → 5 V/5 A supply + shutdown controller</td><td>25</td></tr>
+          <tr><td>microSD (high-endurance) + case</td><td>20</td></tr>
+        </table>
+      </div>
+    </div>
+    <div class="note warn"><b>Power note for B/C:</b> OBD-II pin 16 is always-on 12 V. Use an automotive buck with load-dump protection and a sleep strategy (voltage-drop or CAN-activity wake), or you'll flatten the 12 V battery, EVs are especially unforgiving about that.</div>
+  </section>
+
   <footer>
-    Keys: <kbd>&uarr;</kbd> gas &middot; <kbd>&darr;</kbd> brake &middot; <kbd>,</kbd> / <kbd>.</kbd> shift &middot; <kbd>1</kbd>-<kbd>6</kbd> engine &middot; <kbd>Space</kbd> start or stop.<br>
-    Clean-room procedural model written for this page, no samples or third-party code. Read-only OBD PIDs.
+    Keys: <kbd>↑</kbd> throttle · <kbd>↓</kbd> brake · <kbd>,</kbd>/<kbd>.</kbd> shift · <kbd>1</kbd>–<kbd>6</kbd> engine preset · <kbd>Space</kbd> start/stop.<br>
+    Clean-room prototype: procedural synthesis model written for this page, no samples and no third-party code or assets. Read-only OBD PIDs; verify adapter compatibility with your car before driving with it plugged in.
   </footer>
 </div>
 
-<section id="charm" aria-label="Compact engine sound controls">
-  <div id="cf">
-    <div class="ctop">
-      <button type="button" id="cPreset" class="cbtn"><span id="cPresetName">V8</span><small>NEXT ENGINE</small></button>
-      <button type="button" id="cStart" class="cbtn cstart" aria-pressed="false">START</button>
-    </div>
-    <div class="cmid">
-      <div class="cgear" id="cGear" aria-label="Gear">1</div>
-      <div>
-        <div class="crpm"><span id="cRpm">0</span><small> rpm</small></div>
-        <div class="cbar" aria-hidden="true"><i id="cBar"></i></div>
-        <div class="cspeed"><span id="cSpeed">0</span> km/h &middot; <span id="cMode">AUTO</span></div>
-        <div class="cstat" id="cStat" role="status" aria-live="polite">TAP START</div>
-      </div>
-    </div>
+<div id="charm" aria-label="Charm engine sound control">
+  <div id="charmFrame">
+    <canvas id="charmGauge" width="480" height="480" aria-hidden="true"></canvas>
+    <button class="cstart" id="cStart">START</button>
+    <div class="cgear" id="cGear">1</div>
+    <div class="crpm" id="cRpm">0 rpm</div>
+    <div class="cspeed" id="cSpeed">0 km/h · tap preset to change engine</div>
+    <button class="cpreset" id="cPreset">V8<small>TAP = NEXT</small></button>
     <div class="cbtns">
-      <button type="button" id="cDown" aria-label="Shift down">&minus;</button>
-      <button type="button" id="cBrake" aria-pressed="false">BRAKE</button>
-      <button type="button" id="cRev" class="rev" aria-pressed="false">GAS</button>
-      <button type="button" id="cUp" aria-label="Shift up">+</button>
+      <button id="cDown" aria-label="Shift down">-</button>
+      <button class="rev" id="cRev">HOLD · REV</button>
+      <button id="cUp" aria-label="Shift up">+</button>
     </div>
   </div>
-</section>
-
-<script type="text/plain" id="workletSrc">
-class EngineSynth extends AudioWorkletProcessor{
-  static get parameterDescriptors(){
-    return [
-      {name:"rpm",defaultValue:0,minValue:0,maxValue:14000,automationRate:"k-rate"},
-      {name:"slope",defaultValue:0,minValue:-80000,maxValue:80000,automationRate:"k-rate"},
-      {name:"load",defaultValue:0,minValue:0,maxValue:1,automationRate:"k-rate"},
-      {name:"cut",defaultValue:0,minValue:0,maxValue:1,automationRate:"k-rate"},
-      {name:"overrun",defaultValue:0,minValue:0,maxValue:1,automationRate:"k-rate"}
-    ];
-  }
-  constructor(){
-    super();
-    this.c=null; this.lastP=-1; this.since=0; this.seed=0x2545F491; this.popB=0;
-    this.imp=new Float32Array(2); this.s1=new Float32Array(2); this.s2=new Float32Array(2);
-    this.dl0=new Float32Array(4096); this.dl1=new Float32Array(4096); this.dw=0;
-    this.dlp=new Float32Array(2); this.mlp=new Float32Array(2);
-    this.sv=new Float32Array(8); this.dc=new Float32Array(4);
-    this.reset();
-    var self=this;
-    this.port.onmessage=function(e){ if(e.data&&e.data.cfg){ self.c=e.data.cfg; self.k=0; self.lap=0; self.ph=0; } };
-  }
-  reset(){
-    this.ph=0; this.k=0; this.lap=0; this.cr=0; this.r1=0; this.r2=0; this.ld=0; this.ct=0; this.ov=0;
-    this.env=0; this.mech=0; this.pop=0;
-    this.imp.fill(0); this.s1.fill(0); this.s2.fill(0); this.dl0.fill(0); this.dl1.fill(0);
-    this.dlp.fill(0); this.mlp.fill(0); this.sv.fill(0); this.dc.fill(0);
-  }
-  rnd(){ this.seed=(Math.imul(this.seed,1664525)+1013904223)>>>0; return this.seed/4294967296; }
-  fire(k,popP){
-    var c=this.c, a=c.amp[k]*(0.3+0.7*this.ld);
-    a*=1-c.rough*0.5*this.rnd()*(1-0.6*this.ld);
-    if(this.ct>0.05&&this.rnd()<this.ct*0.92) a*=0.06;
-    a*=1-0.55*this.ov;
-    var b=c.bank[k];
-    this.imp[b]+=a; this.mech=1;
-    if(popP>0&&this.rnd()<popP){ this.pop=0.5+0.7*this.rnd(); this.popB=b; this.imp[b]+=0.5*this.pop; }
-  }
-  process(inputs,outputs,P){
-    var out=outputs[0], L=out[0], R=out.length>1?out[1]:null, n=L.length, c=this.c, i;
-    if(!c){ for(i=0;i<n;i++){ L[i]=0; if(R)R[i]=0; } return true; }
-    var sr=sampleRate, rp=P.rpm[0];
-    if(rp!==this.lastP){ this.lastP=rp; this.since=0; } else this.since+=n/sr;
-    var tgt=Math.max(0,rp+P.slope[0]*Math.min(this.since,0.06));
-    var ldT=P.load[0], ctT=P.cut[0], ovT=P.overrun[0];
-    var aR=1-Math.exp(-1/(0.011*sr)), aL=1-Math.exp(-1/(0.03*sr)), aC=1-Math.exp(-1/(0.004*sr)), aO=1-Math.exp(-1/(0.08*sr));
-    var rn=Math.min(1.2,this.r2/c.redline), rn1=Math.min(1,rn), ld=this.ld, ov=this.ov;
-    var tau=(1.5-0.9*ld)*(1-0.35*rn1)*0.001, d=Math.exp(-1/(tau*sr)), od=1-d;
-    var D0=Math.max(16,Math.min(4000,Math.round(sr/(2*c.pipe*(1+0.04*ld))))), D1=Math.min(4000,D0+Math.round(D0*0.06));
-    var fb=c.fb*(0.85+0.15*ld), loopA=0.35+0.4*ld;
-    var fA=2*Math.sin(Math.PI*Math.min(0.2,c.res[0]*(1+0.15*ld)/sr)), fB=2*Math.sin(Math.PI*Math.min(0.2,c.res[1]*(1+0.25*ld)/sr));
-    var fI=2*Math.sin(Math.PI*Math.min(0.2,c.intake*(0.7+0.6*rn1)/sr)), fM=2*Math.sin(Math.PI*Math.min(0.2,c.mechF/sr));
-    var fc=(320+3000*ld+1500*rn1)*(1-0.4*ov), lpc=1-Math.exp(-6.2831853*fc/sr);
-    var inA=3*c.intakeLv*ld*(0.2+rn), mA=2*c.mechLv*(0.25+0.75*rn), hA=0.05*c.humLv*(0.3+rn);
-    var popP=rn>0.3?c.crackle*ov:0, mDec=Math.exp(-1/(0.0007*sr)), pDec=Math.exp(-1/(0.012*sr)), rel=Math.exp(-1/(0.12*sr));
-    var ev=c.ev, ne=ev.length, sv=this.sv, og=c.out;
-    for(i=0;i<n;i++){
-      this.r1+=(tgt-this.r1)*aR; this.r2+=(this.r1-this.r2)*aR;
-      this.ld+=(ldT-this.ld)*aL; this.ct+=(ctT-this.ct)*aC; this.ov+=(ovT-this.ov)*aO;
-      var rpm=this.r2;
-      if(rpm>5){
-        this.ph+=rpm/(120*sr);
-        for(var g=0;g<=ne;g++){
-          if(this.ph<ev[this.k]+this.lap) break;
-          this.fire(this.k,popP);
-          if(++this.k>=ne){ this.k=0; this.lap=1; }
-        }
-        if(this.lap===1&&this.ph>=1){ this.ph-=1; this.lap=0; }
-        this.cr+=rpm/(60*sr); if(this.cr>=1) this.cr-=1;
-      }
-      var nz=this.rnd()*2-1, oL=0, oR=0;
-      for(var b=0;b<2;b++){
-        var x=this.imp[b]; this.imp[b]=0;
-        var s1=this.s1[b]*d+x; this.s1[b]=s1;
-        var s2=this.s2[b]*d+s1*od; this.s2[b]=s2;
-        var ex=s2*2.7+nz*s1*od*(4+14*this.ld);
-        if(b===this.popB) ex+=nz*this.pop;
-        var dl=b?this.dl1:this.dl0, D=b?D1:D0;
-        this.dlp[b]+=loopA*(dl[(this.dw-D+4096)&4095]-this.dlp[b]);
-        var y=ex+fb*this.dlp[b]; dl[this.dw]=y;
-        this.mlp[b]+=lpc*(y-this.mlp[b]);
-        var v=this.mlp[b]*0.85+ex*0.22*this.ld;
-        if(b===0){ oL+=v*0.75; oR+=v*0.25; } else { oL+=v*0.25; oR+=v*0.75; }
-      }
-      this.dw=(this.dw+1)&4095;
-      this.pop*=pDec; this.mech*=mDec;
-      var m=(oL+oR)*0.5, lo, bp, hi, body;
-      lo=sv[0]+fA*sv[1]; hi=m-lo-0.5*sv[1]; bp=sv[1]+fA*hi; sv[0]=lo; sv[1]=bp; body=bp*c.resLv[0];
-      lo=sv[2]+fB*sv[3]; hi=m-lo-0.6*sv[3]; bp=sv[3]+fB*hi; sv[2]=lo; sv[3]=bp; body+=bp*c.resLv[1];
-      var ii=nz*(0.45+Math.min(1,(this.s2[0]+this.s2[1])*2));
-      lo=sv[4]+fI*sv[5]; hi=ii-lo-0.4*sv[5]; bp=sv[5]+fI*hi; sv[4]=lo; sv[5]=bp; var intake=bp*inA;
-      lo=sv[6]+fM*sv[7]; hi=nz*this.mech-lo-0.3*sv[7]; bp=sv[7]+fM*hi; sv[6]=lo; sv[7]=bp; var mech=bp*mA;
-      var hum=Math.sin(6.2831853*this.cr)*hA;
-      var l=(oL+body*0.6+intake+mech+hum)*og, r=(oR+body*0.6+intake*0.9+mech*0.8+hum)*og;
-      var yl=l-this.dc[0]+0.997*this.dc[1]; this.dc[0]=l; this.dc[1]=yl;
-      var yr=r-this.dc[2]+0.997*this.dc[3]; this.dc[2]=r; this.dc[3]=yr;
-      var pk=Math.max(Math.abs(yl),Math.abs(yr));
-      this.env=pk>this.env?pk:this.env*rel;
-      var gl=this.env>0.6?0.6/this.env:1;
-      yl*=gl; yr*=gl;
-      yl=yl>1?1:(yl<-1?-1:yl*(1.5-0.5*yl*yl)); yr=yr>1?1:(yr<-1?-1:yr*(1.5-0.5*yr*yr));
-      L[i]=yl===yl?yl:0; if(R) R[i]=yr===yr?yr:0;
-    }
-    if(!(this.env<1e6)||!(this.r2<1e6)) this.reset();
-    return true;
-  }
-}
-registerProcessor("engine-synth",EngineSynth);
-</script>
+</div>
 
 <script>
 "use strict";
-/* ================= Presets and constants ================= */
-var PRESETS=[
-  {name:"V8",desc:"crossplane, burble",n:8,bank:[0,1,0,1,1,0,1,0],amp:[1,.9,.97,.88,1,.86,.95,.92],idle:720,redline:7000,torque:560,inertia:1,
-   pipe:95,fb:-.62,res:[180,420],resLv:[.6,.35],intake:380,intakeLv:.35,mechF:2800,mechLv:.06,humLv:1,rough:.5,crackle:.025,out:.42},
-  {name:"V10",desc:"even-fire, shriek",n:10,bank:[0,1,0,1,0,1,0,1,0,1],amp:[1,.95,.97,.93,1,.94,.98,.92,.99,.95],idle:900,redline:8700,torque:540,inertia:1.35,
-   pipe:140,fb:-.55,res:[260,620],resLv:[.5,.4],intake:520,intakeLv:.4,mechF:3600,mechLv:.07,humLv:.6,rough:.25,crackle:.015,out:.38},
-  {name:"V12",desc:"even-fire, silk",n:12,bank:[0,1,0,1,0,1,0,1,0,1,0,1],amp:[1,.98,.99,.97,1,.98,.99,.97,1,.98,.99,.97],idle:800,redline:8800,torque:600,inertia:1.2,
-   pipe:160,fb:-.5,res:[300,760],resLv:[.45,.45],intake:600,intakeLv:.45,mechF:4200,mechLv:.06,humLv:.5,rough:.1,crackle:.01,out:.36},
-  {name:"Flat-6",desc:"boxer, wail",n:6,bank:[0,1,0,1,0,1],amp:[1,.93,.97,.9,.98,.94],idle:850,redline:9000,torque:470,inertia:1.5,
-   pipe:120,fb:-.6,res:[240,560],resLv:[.55,.4],intake:460,intakeLv:.5,mechF:3300,mechLv:.09,humLv:.7,rough:.25,crackle:.015,out:.4},
-  {name:"Rotary",desc:"2-rotor, buzzsaw",n:4,bank:[0,1,0,1],amp:[1,.96,1,.95],idle:1000,redline:9000,torque:330,inertia:1.7,
-   pipe:170,fb:-.66,res:[340,900],resLv:[.5,.5],intake:700,intakeLv:.3,mechF:2600,mechLv:.03,humLv:.3,rough:.35,crackle:.04,out:.38},
-  {name:"I4",desc:"turbo four, bark",n:4,bank:[0,1,1,0],amp:[1,.92,.96,.9],idle:800,redline:6800,torque:420,inertia:1.3,
-   pipe:85,fb:-.58,res:[150,360],resLv:[.6,.3],intake:300,intakeLv:.55,mechF:3000,mechLv:.08,humLv:.8,rough:.35,crackle:.03,out:.42}
+/* ============ Engine presets ============ */
+var PRESETS = [
+  {id:"v8",    name:"V8",     desc:"crossplane · burble", pulses:4, idle:750,  redline:7000,  pipe:[110,240],  rough:0.55},
+  {id:"v10",   name:"V10",    desc:"odd-fire · shriek",   pulses:5, idle:900,  redline:8500,  pipe:[150,330],  rough:0.35},
+  {id:"v12",   name:"V12",    desc:"even-fire · silk",    pulses:6, idle:800,  redline:8500,  pipe:[170,380],  rough:0.12},
+  {id:"flat6", name:"Flat-6", desc:"boxer · wail",        pulses:3, idle:800,  redline:7800,  pipe:[130,300],  rough:0.28},
+  {id:"rotary",name:"Rotary", desc:"2-rotor · buzzsaw",   pulses:3, idle:1000, redline:9500,  pipe:[220,520],  rough:0.45},
+  {id:"i4",    name:"I4",     desc:"turbo four · bark",   pulses:2, idle:800,  redline:6800,  pipe:[95,210],   rough:0.4}
 ];
-var RATIOS=[3.6,2.4,1.75,1.35,1.08,0.88,0.73,0.62], FINAL=3.2, TYRE_C=2.05, R_WHEEL=TYRE_C/(2*Math.PI);
-var MASS=1900, EFF=0.9, TRACTION=9500, AERO=0.39, ROLL=220, BRAKE_F=17000, STALE_MS=1200;
-var S={preset:0,source:"demo",gearbox:"auto",audioOn:false,audioBusy:false,needResume:false,hiddenPause:false,
-  rpm:0,rpmSlope:0,speed:0,throttle:0,thrRate:0,thrSlider:0,gasHeld:false,brakeIn:false,brake:0,
-  gear:1,shift:null,lastShiftT:-1e9,limiter:false,limT:0,load:0,cut:0,over:0,startT:-1e9,vol:35,msgUntil:0,msg:""};
-var keys={up:false,down:false};
-function $(id){ return document.getElementById(id); }
-function clamp(v,a,b){ return v<a?a:(v>b?b:v); }
-function preset(){ return PRESETS[S.preset]; }
-function sleep(ms){ return new Promise(function(r){ setTimeout(r,ms); }); }
-function withTimeout(p,ms){ return Promise.race([Promise.resolve(p),new Promise(function(_,rej){ setTimeout(function(){ rej(new Error("timeout")); },ms); })]); }
-function gearRpm(g){ return g<1?0:S.speed/TYRE_C*60*RATIOS[g-1]*FINAL; }
-function torqueShape(x){ return clamp(1-1.8*(x-0.62)*(x-0.62),0.35,1); }
-function gearLabel(){ return S.gearbox==="direct"?"D":(S.gear===0?"N":String(S.gear)); }
-function isCharm(){ return document.documentElement.dataset.hatchTarget==="charm"; }
-function setPill(id,cls,text){ var el=$(id); el.className="pill"+(cls?" "+cls:""); el.querySelector("b").textContent=text; }
+var RATIOS = [3.9,2.6,1.9,1.45,1.15,0.92,0.76,0.63], FINAL = 3.4, TYRE_C = 2.05;
 
-/* ================= Audio graph ================= */
-var AC=null, bus=null, comp=null, master=null, synth=null, presetTimer=0;
-function buildBus(){
-  bus=AC.createGain(); bus.gain.value=1;
-  comp=AC.createDynamicsCompressor();
-  comp.threshold.value=-12; comp.knee.value=6; comp.ratio.value=12; comp.attack.value=0.003; comp.release.value=0.18;
-  master=AC.createGain(); master.gain.value=0;
-  bus.connect(comp); comp.connect(master); master.connect(AC.destination);
+var S = {
+  preset:0, source:"demo", gearbox:"auto",
+  rpm:0, speedKmh:0, throttle:0, thrTarget:0, brake:false,
+  gear:1, cutUntil:0, blipUntil:0, lastShift:0, limiter:false,
+  audioOn:false, sweepStart:0, obd:{connected:false, rpm:null, speed:null, thr:null, pollMs:null, lastPidAt:0}
+};
+function preset(){ return PRESETS[S.preset]; }
+function rpmFromSpeed(kmh, gear){
+  if(gear<1) return preset().idle;
+  return (kmh/3.6)/TYRE_C*60*RATIOS[gear-1]*FINAL;
 }
-function rampParam(param,target,tc){
-  var t=AC.currentTime; param.cancelScheduledValues(t); param.setValueAtTime(param.value,t); param.setTargetAtTime(target,t,tc);
+function clamp(v,a,b){ return v<a?a:(v>b?b:v); }
+function $(id){ return document.getElementById(id); }
+
+/* ============ Audio: AudioWorklet synth ============ */
+var WORKLET_SRC = [
+"var RECIPES=[",
+" [1,.72,.5,.42,.3,.22,.16,.12,.09,.07,.05,.04],",   // V8
+" [1,.6,.55,.34,.3,.18,.15,.1,.08,.05,.04,.03],",    // V10
+" [1,.55,.42,.3,.24,.16,.12,.09,.07,.05,.04,.03],",  // V12
+" [1,.68,.46,.36,.24,.18,.12,.09,.06,.05,.03,.02],", // flat6
+" [1,.8,.62,.5,.4,.3,.24,.18,.13,.1,.07,.05],",      // rotary
+" [1,.75,.52,.4,.28,.2,.14,.1,.07,.05,.04,.02]];",   // I4
+"var PULSES=[4,5,6,3,3,2];",
+"var PIPES=[[110,240],[150,330],[170,380],[130,300],[220,520],[95,210]];",
+"var ROUGH=[.55,.35,.12,.28,.45,.4];",
+"class EngineProcessor extends AudioWorkletProcessor{",
+" static get parameterDescriptors(){return[",
+"  {name:'rpm',defaultValue:0,minValue:0,maxValue:12000,automationRate:'k-rate'},",
+"  {name:'throttle',defaultValue:0,minValue:0,maxValue:1,automationRate:'k-rate'},",
+"  {name:'master',defaultValue:0.5,minValue:0,maxValue:1,automationRate:'k-rate'},",
+"  {name:'cut',defaultValue:0,minValue:0,maxValue:1,automationRate:'k-rate'}];}",
+" constructor(){super();",
+"  this.tables=[];var N=2048,i,h;",
+"  for(var p=0;p<6;p++){var t=new Float32Array(N);var rec=RECIPES[p];",
+"   for(i=0;i<N;i++){var x=i/N,v=0;",
+"    for(h=0;h<rec.length;h++)v+=rec[h]*Math.sin(6.2831853*(h+1)*x);",
+"    var env=Math.exp(-3.2*x)*(0.55+0.45*Math.cos(6.2831853*x));",
+"    t[i]=v*env*0.42;}",
+"   this.tables.push(t);}",
+"  this.preset=0;this.phase=0;this.subPhase=0;",
+"  this.rpmS=0;this.thrS=0;this.lp=0;this.hp=0;",
+"  this.svf1=[0,0];this.svf2=[0,0];",
+"  this.lcg=22222;this.crackle=0;this.cutS=0;",
+"  var self=this;",
+"  this.port.onmessage=function(e){if(e.data&&typeof e.data.preset==='number')self.preset=e.data.preset;};}",
+" process(inputs,outputs,params){",
+"  var out=outputs[0],L=out[0],R=out.length>1?out[1]:null;",
+"  var rpmT=params.rpm[0],thrT=params.throttle[0],master=params.master[0],cutT=params.cut[0];",
+"  var table=this.tables[this.preset],N=2048;",
+"  var pipe=PIPES[this.preset],rough=ROUGH[this.preset];",
+"  var sr=sampleRate;",
+"  // per-block coefficients",
+"  var f1=2*Math.sin(3.14159265*Math.min(0.45,(pipe[0]*(1+0.5*this.thrS))/sr));",
+"  var f2=2*Math.sin(3.14159265*Math.min(0.45,(pipe[1]*(1+0.7*this.thrS))/sr));",
+"  var lpC=0.08+0.75*this.thrS;",
+"  for(var i=0;i<L.length;i++){",
+"   this.rpmS+=(rpmT-this.rpmS)*0.004;",
+"   this.thrS+=(thrT-this.thrS)*0.01;",
+"   this.cutS+=(cutT-this.cutS)*0.08;",
+"   var fireHz=Math.max(4,this.rpmS/60*PULSES[this.preset]);",
+"   this.phase+=fireHz/sr;if(this.phase>=1)this.phase-=1;",
+"   this.subPhase+=fireHz*0.5/sr;if(this.subPhase>=1)this.subPhase-=1;",
+"   var idx=this.phase*N,i0=idx|0,frac=idx-i0;",
+"   var pulse=table[i0]*(1-frac)+table[(i0+1)&(N-1)]*frac;",
+"   var sub=Math.sin(6.2831853*this.subPhase)*0.35;",
+"   this.lcg=(this.lcg*1664525+1013904223)>>>0;",
+"   var noise=(this.lcg/2147483648)-1;",
+"   if(this.thrS<0.08&&this.rpmS>3400&&(this.lcg&0xffff)<90)this.crackle=1;",
+"   this.crackle*=0.94;",
+"   var breath=noise*(0.05+0.3*this.thrS)*(0.4+Math.abs(pulse));",
+"   var crack=noise*this.crackle*0.8;",
+"   var x=pulse*(0.45+0.85*this.thrS)+sub*(0.4+0.6*this.thrS)+breath+crack;",
+"   this.lp+=lpC*(x-this.lp);",
+"   var hp=this.lp-this.hp;this.hp+=0.004*this.lp;",
+"   // pipe resonators (state-variable bandpass)",
+"   var s1=this.svf1,s2=this.svf2;",
+"   s1[0]+=f1*s1[1];var bp1=s1[1];s1[1]+=f1*(hp-s1[0]-0.55*s1[1]);",
+"   s2[0]+=f2*s2[1];var bp2=s2[1];s2[1]+=f2*(hp-s2[0]-0.7*s2[1]);",
+"   var y=hp*0.75+bp1*(0.5+rough)+bp2*0.45;",
+"   y*=master*(1-0.92*this.cutS);",
+"   y=y/(1+Math.abs(y));",
+"   L[i]=y;if(R)R[i]=y;",
+"  }",
+"  return true;}",
+"}",
+"registerProcessor('engine-synth',EngineProcessor);"
+].join("\n");
+
+var AC=null, engineNode=null, fallback=null, workletTried=false;
+function setPill(id,on,warn,text){
+  var el=$(id); el.className="pill"+(on?" on":(warn?" warn":""));
+  el.querySelector("b").textContent=text;
 }
-function volGain(){ var v=S.vol/100; return v*v*1.2; }
-function loadWorklet(){
-  if(!AC.audioWorklet||typeof AudioWorkletNode==="undefined") return Promise.reject(new Error("no AudioWorklet"));
-  var src=$("workletSrc").textContent, url=URL.createObjectURL(new Blob([src],{type:"application/javascript"}));
-  return withTimeout(AC.audioWorklet.addModule(url),3000)
-    .catch(function(){ return withTimeout(AC.audioWorklet.addModule("data:application/javascript,"+encodeURIComponent(src)),3000); })
+function tryWorkletUpgrade(){
+  if(workletTried||engineNode||!AC||!AC.audioWorklet) return;
+  workletTried=true;
+  var loadWorklet=function(url){
+    return Promise.race([
+      AC.audioWorklet.addModule(url),
+      new Promise(function(_,rej){ setTimeout(function(){rej(new Error("worklet timeout"));},1500); })
+    ]);
+  };
+  loadWorklet("data:application/javascript;base64,InVzZSBzdHJpY3QiOwovKiBQcm9jZWR1cmFsIGVuZ2luZSBzeW50aDogY3lsaW5kZXIgZmlyaW5nIHB1bHNlcyBpbnRvIHJlc29uYW50IHBpcGUuCiAgIFByZWNvbXB1dGVkIHdhdmV0YWJsZXMsIHplcm8gYWxsb2NhdGlvbiBpbiBwcm9jZXNzKCkuICovCnZhciBSRUNJUEVTID0gWwogIFsxLC43MiwuNSwuNDIsLjMsLjIyLC4xNiwuMTIsLjA5LC4wNywuMDUsLjA0XSwgICAvKiBWOCAgICAqLwogIFsxLC42LC41NSwuMzQsLjMsLjE4LC4xNSwuMSwuMDgsLjA1LC4wNCwuMDNdLCAgICAvKiBWMTAgICAqLwogIFsxLC41NSwuNDIsLjMsLjI0LC4xNiwuMTIsLjA5LC4wNywuMDUsLjA0LC4wM10sICAvKiBWMTIgICAqLwogIFsxLC42OCwuNDYsLjM2LC4yNCwuMTgsLjEyLC4wOSwuMDYsLjA1LC4wMywuMDJdLCAvKiBmbGF0NiAqLwogIFsxLC44LC42MiwuNSwuNCwuMywuMjQsLjE4LC4xMywuMSwuMDcsLjA1XSwgICAgICAvKiByb3RhcnkqLwogIFsxLC43NSwuNTIsLjQsLjI4LC4yLC4xNCwuMSwuMDcsLjA1LC4wNCwuMDJdICAgICAvKiBJNCAgICAqLwpdOwp2YXIgUFVMU0VTID0gWzQsNSw2LDMsMywyXTsKdmFyIFBJUEVTICA9IFtbMTEwLDI0MF0sWzE1MCwzMzBdLFsxNzAsMzgwXSxbMTMwLDMwMF0sWzIyMCw1MjBdLFs5NSwyMTBdXTsKdmFyIFJPVUdIICA9IFsuNTUsLjM1LC4xMiwuMjgsLjQ1LC40XTsKCmNsYXNzIEVuZ2luZVByb2Nlc3NvciBleHRlbmRzIEF1ZGlvV29ya2xldFByb2Nlc3NvciB7CiAgc3RhdGljIGdldCBwYXJhbWV0ZXJEZXNjcmlwdG9ycygpIHsKICAgIHJldHVybiBbCiAgICAgIHtuYW1lOiJycG0iLCAgICAgIGRlZmF1bHRWYWx1ZTowLCAgIG1pblZhbHVlOjAsIG1heFZhbHVlOjEyMDAwLCBhdXRvbWF0aW9uUmF0ZToiay1yYXRlIn0sCiAgICAgIHtuYW1lOiJ0aHJvdHRsZSIsIGRlZmF1bHRWYWx1ZTowLCAgIG1pblZhbHVlOjAsIG1heFZhbHVlOjEsICAgICBhdXRvbWF0aW9uUmF0ZToiay1yYXRlIn0sCiAgICAgIHtuYW1lOiJtYXN0ZXIiLCAgIGRlZmF1bHRWYWx1ZTowLjUsIG1pblZhbHVlOjAsIG1heFZhbHVlOjEsICAgICBhdXRvbWF0aW9uUmF0ZToiay1yYXRlIn0sCiAgICAgIHtuYW1lOiJjdXQiLCAgICAgIGRlZmF1bHRWYWx1ZTowLCAgIG1pblZhbHVlOjAsIG1heFZhbHVlOjEsICAgICBhdXRvbWF0aW9uUmF0ZToiay1yYXRlIn0KICAgIF07CiAgfQogIGNvbnN0cnVjdG9yKCkgewogICAgc3VwZXIoKTsKICAgIHRoaXMudGFibGVzID0gW107CiAgICB2YXIgTiA9IDIwNDgsIGksIGgsIHA7CiAgICBmb3IgKHAgPSAwOyBwIDwgNjsgcCsrKSB7CiAgICAgIHZhciB0ID0gbmV3IEZsb2F0MzJBcnJheShOKSwgcmVjID0gUkVDSVBFU1twXTsKICAgICAgZm9yIChpID0gMDsgaSA8IE47IGkrKykgewogICAgICAgIHZhciB4ID0gaSAvIE4sIHYgPSAwOwogICAgICAgIGZvciAoaCA9IDA7IGggPCByZWMubGVuZ3RoOyBoKyspIHYgKz0gcmVjW2hdICogTWF0aC5zaW4oNi4yODMxODUzICogKGggKyAxKSAqIHgpOwogICAgICAgIHZhciBlbnYgPSBNYXRoLmV4cCgtMy4yICogeCkgKiAoMC41NSArIDAuNDUgKiBNYXRoLmNvcyg2LjI4MzE4NTMgKiB4KSk7CiAgICAgICAgdFtpXSA9IHYgKiBlbnYgKiAwLjQyOwogICAgICB9CiAgICAgIHRoaXMudGFibGVzLnB1c2godCk7CiAgICB9CiAgICB0aGlzLnByZXNldCA9IDA7IHRoaXMucGhhc2UgPSAwOyB0aGlzLnN1YlBoYXNlID0gMDsKICAgIHRoaXMucnBtUyA9IDA7IHRoaXMudGhyUyA9IDA7IHRoaXMubHAgPSAwOyB0aGlzLmhwID0gMDsKICAgIHRoaXMuc3ZmMSA9IFswLDBdOyB0aGlzLnN2ZjIgPSBbMCwwXTsKICAgIHRoaXMubGNnID0gMjIyMjI7IHRoaXMuY3JhY2tsZSA9IDA7IHRoaXMuY3V0UyA9IDA7CiAgICB2YXIgc2VsZiA9IHRoaXM7CiAgICB0aGlzLnBvcnQub25tZXNzYWdlID0gZnVuY3Rpb24oZSkgewogICAgICBpZiAoZS5kYXRhICYmIHR5cGVvZiBlLmRhdGEucHJlc2V0ID09PSAibnVtYmVyIikgc2VsZi5wcmVzZXQgPSBlLmRhdGEucHJlc2V0OwogICAgfTsKICB9CiAgcHJvY2VzcyhpbnB1dHMsIG91dHB1dHMsIHBhcmFtcykgewogICAgdmFyIG91dCA9IG91dHB1dHNbMF0sIEwgPSBvdXRbMF0sIFIgPSBvdXQubGVuZ3RoID4gMSA/IG91dFsxXSA6IG51bGw7CiAgICB2YXIgcnBtVCA9IHBhcmFtcy5ycG1bMF0sIHRoclQgPSBwYXJhbXMudGhyb3R0bGVbMF07CiAgICB2YXIgbWFzdGVyID0gcGFyYW1zLm1hc3RlclswXSwgY3V0VCA9IHBhcmFtcy5jdXRbMF07CiAgICB2YXIgdGFibGUgPSB0aGlzLnRhYmxlc1t0aGlzLnByZXNldF0sIE4gPSAyMDQ4OwogICAgdmFyIHBpcGUgPSBQSVBFU1t0aGlzLnByZXNldF0sIHJvdWdoID0gUk9VR0hbdGhpcy5wcmVzZXRdOwogICAgdmFyIHNyID0gc2FtcGxlUmF0ZTsKICAgIHZhciBmMSA9IDIgKiBNYXRoLnNpbigzLjE0MTU5MjY1ICogTWF0aC5taW4oMC40NSwgKHBpcGVbMF0gKiAoMSArIDAuNSAqIHRoaXMudGhyUykpIC8gc3IpKTsKICAgIHZhciBmMiA9IDIgKiBNYXRoLnNpbigzLjE0MTU5MjY1ICogTWF0aC5taW4oMC40NSwgKHBpcGVbMV0gKiAoMSArIDAuNyAqIHRoaXMudGhyUykpIC8gc3IpKTsKICAgIHZhciBscEMgPSAwLjA4ICsgMC43NSAqIHRoaXMudGhyUzsKICAgIGZvciAodmFyIGkgPSAwOyBpIDwgTC5sZW5ndGg7IGkrKykgewogICAgICB0aGlzLnJwbVMgKz0gKHJwbVQgLSB0aGlzLnJwbVMpICogMC4wMDQ7CiAgICAgIHRoaXMudGhyUyArPSAodGhyVCAtIHRoaXMudGhyUykgKiAwLjAxOwogICAgICB0aGlzLmN1dFMgKz0gKGN1dFQgLSB0aGlzLmN1dFMpICogMC4wODsKICAgICAgdmFyIGZpcmVIeiA9IE1hdGgubWF4KDQsIHRoaXMucnBtUyAvIDYwICogUFVMU0VTW3RoaXMucHJlc2V0XSk7CiAgICAgIHRoaXMucGhhc2UgKz0gZmlyZUh6IC8gc3I7IGlmICh0aGlzLnBoYXNlID49IDEpIHRoaXMucGhhc2UgLT0gMTsKICAgICAgdGhpcy5zdWJQaGFzZSArPSBmaXJlSHogKiAwLjUgLyBzcjsgaWYgKHRoaXMuc3ViUGhhc2UgPj0gMSkgdGhpcy5zdWJQaGFzZSAtPSAxOwogICAgICB2YXIgaWR4ID0gdGhpcy5waGFzZSAqIE4sIGkwID0gaWR4IHwgMCwgZnJhYyA9IGlkeCAtIGkwOwogICAgICB2YXIgcHVsc2UgPSB0YWJsZVtpMF0gKiAoMSAtIGZyYWMpICsgdGFibGVbKGkwICsgMSkgJiAoTiAtIDEpXSAqIGZyYWM7CiAgICAgIHZhciBzdWIgPSBNYXRoLnNpbig2LjI4MzE4NTMgKiB0aGlzLnN1YlBoYXNlKSAqIDAuMzU7CiAgICAgIHRoaXMubGNnID0gKHRoaXMubGNnICogMTY2NDUyNSArIDEwMTM5MDQyMjMpID4+PiAwOwogICAgICB2YXIgbm9pc2UgPSAodGhpcy5sY2cgLyAyMTQ3NDgzNjQ4KSAtIDE7CiAgICAgIGlmICh0aGlzLnRoclMgPCAwLjA4ICYmIHRoaXMucnBtUyA+IDM0MDAgJiYgKHRoaXMubGNnICYgMHhmZmZmKSA8IDkwKSB0aGlzLmNyYWNrbGUgPSAxOwogICAgICB0aGlzLmNyYWNrbGUgKj0gMC45NDsKICAgICAgdmFyIGJyZWF0aCA9IG5vaXNlICogKDAuMDUgKyAwLjMgKiB0aGlzLnRoclMpICogKDAuNCArIE1hdGguYWJzKHB1bHNlKSk7CiAgICAgIHZhciBjcmFjayA9IG5vaXNlICogdGhpcy5jcmFja2xlICogMC44OwogICAgICB2YXIgeCA9IHB1bHNlICogKDAuNDUgKyAwLjg1ICogdGhpcy50aHJTKSArIHN1YiAqICgwLjQgKyAwLjYgKiB0aGlzLnRoclMpICsgYnJlYXRoICsgY3JhY2s7CiAgICAgIHRoaXMubHAgKz0gbHBDICogKHggLSB0aGlzLmxwKTsKICAgICAgdmFyIGhwID0gdGhpcy5scCAtIHRoaXMuaHA7IHRoaXMuaHAgKz0gMC4wMDQgKiB0aGlzLmxwOwogICAgICB2YXIgczEgPSB0aGlzLnN2ZjEsIHMyID0gdGhpcy5zdmYyOwogICAgICBzMVswXSArPSBmMSAqIHMxWzFdOyB2YXIgYnAxID0gczFbMV07IHMxWzFdICs9IGYxICogKGhwIC0gczFbMF0gLSAwLjU1ICogczFbMV0pOwogICAgICBzMlswXSArPSBmMiAqIHMyWzFdOyB2YXIgYnAyID0gczJbMV07IHMyWzFdICs9IGYyICogKGhwIC0gczJbMF0gLSAwLjcgKiBzMlsxXSk7CiAgICAgIHZhciB5ID0gaHAgKiAwLjc1ICsgYnAxICogKDAuNSArIHJvdWdoKSArIGJwMiAqIDAuNDU7CiAgICAgIHkgKj0gbWFzdGVyICogKDEgLSAwLjkyICogdGhpcy5jdXRTKTsKICAgICAgeSA9IHkgLyAoMSArIE1hdGguYWJzKHkpKTsKICAgICAgTFtpXSA9IHk7IGlmIChSKSBSW2ldID0geTsKICAgIH0KICAgIHJldHVybiB0cnVlOwogIH0KfQpyZWdpc3RlclByb2Nlc3NvcigiZW5naW5lLXN5bnRoIiwgRW5naW5lUHJvY2Vzc29yKTsK")
+    .catch(function(){
+      var blob=new Blob([WORKLET_SRC],{type:"application/javascript"});
+      return loadWorklet(URL.createObjectURL(blob));
+    })
     .then(function(){
-      URL.revokeObjectURL(url);
-      return new AudioWorkletNode(AC,"engine-synth",{numberOfInputs:0,numberOfOutputs:1,outputChannelCount:[2]});
-    });
-}
-function buildFallback(){
-  var p=preset(), o=AC.createOscillator(), s=AC.createOscillator(), sg=AC.createGain();
-  o.type="sawtooth"; s.type="square"; sg.gain.value=0.35;
-  var lp=AC.createBiquadFilter(); lp.type="lowpass"; lp.frequency.value=600; lp.Q.value=2;
-  var pk=AC.createBiquadFilter(); pk.type="peaking"; pk.frequency.value=p.res[0]; pk.Q.value=3; pk.gain.value=8;
-  var nb=AC.createBuffer(1,AC.sampleRate,AC.sampleRate), dd=nb.getChannelData(0);
-  for(var i=0;i<dd.length;i++) dd[i]=Math.random()*2-1;
-  var nz=AC.createBufferSource(); nz.buffer=nb; nz.loop=true;
-  var bp=AC.createBiquadFilter(); bp.type="bandpass"; bp.frequency.value=p.intake; bp.Q.value=2;
-  var ng=AC.createGain(); ng.gain.value=0;
-  var g=AC.createGain(); g.gain.value=0;
-  o.connect(lp); s.connect(sg); sg.connect(lp); nz.connect(bp); bp.connect(ng); ng.connect(lp); lp.connect(pk); pk.connect(g);
-  o.start(); s.start(); nz.start();
-  return {kind:"fallback",out:g,o:o,s:s,lp:lp,pk:pk,bp:bp,ng:ng,g:g};
-}
-function synthCfg(p){
-  var ev=[]; for(var k=0;k<p.n;k++) ev.push(k/p.n);
-  return {ev:ev,bank:p.bank,amp:p.amp,redline:p.redline,pipe:p.pipe,fb:p.fb,res:p.res,resLv:p.resLv,intake:p.intake,
-    intakeLv:p.intakeLv,mechF:p.mechF,mechLv:p.mechLv,humLv:p.humLv,rough:p.rough,crackle:p.crackle,out:p.out};
-}
-function sendPreset(){
-  if(!synth) return;
-  var p=preset();
-  if(synth.kind==="worklet") synth.node.port.postMessage({cfg:synthCfg(p)});
-  else { synth.pk.frequency.setTargetAtTime(p.res[0],AC.currentTime,0.03); synth.bp.frequency.setTargetAtTime(p.intake,AC.currentTime,0.03); }
-}
-function updateAudioUI(){
-  var on=S.audioOn;
-  $("startBtn").textContent=on?"STOP ENGINE":"START ENGINE";
-  $("startBtn").setAttribute("aria-pressed",String(on));
-  $("cStart").textContent=on?"STOP":"START";
-  $("cStart").setAttribute("aria-pressed",String(on));
-  if(S.needResume) setPill("pillAudio","warn","INTERRUPTED, TAP ANYWHERE");
-  else if(S.hiddenPause) setPill("pillAudio","warn","PAUSED (TAB HIDDEN)");
-  else if(on) setPill("pillAudio","on","ON, "+(synth&&synth.kind==="worklet"?"WORKLET":"FALLBACK"));
-  else setPill("pillAudio","","OFF");
+      engineNode=new AudioWorkletNode(AC,"engine-synth",{numberOfOutputs:1,outputChannelCount:[2]});
+      engineNode.connect(AC.destination);
+      engineNode.port.postMessage({preset:S.preset});
+      if(fallback){ try{fallback.g.disconnect();}catch(e){} fallback=null; }
+      if(S.audioOn) setPill("pillAudio",true,false,"ON · WORKLET");
+    })
+    .catch(function(){ /* fallback synth keeps running */ });
 }
 async function startAudio(){
-  if(S.audioBusy) return;
   if(S.audioOn){ stopAudio(); return; }
-  S.audioBusy=true;
   try{
-    if(!AC){
-      var Ctor=window.AudioContext||window.webkitAudioContext;
-      if(!Ctor) throw new Error("Web Audio unavailable");
-      try{ AC=new Ctor({latencyHint:"interactive"}); }catch(e){ AC=new Ctor(); }
-      buildBus();
-      AC.onstatechange=onAcState;
-    }
-    var rp=AC.resume();
-    setPill("pillAudio","warn","STARTING");
-    await withTimeout(rp,2000).catch(function(){});
-    if(AC.state!=="running") throw new Error("blocked");
-    if(!synth){
-      try{ var node=await loadWorklet(); synth={kind:"worklet",node:node,out:node}; }
-      catch(e){ synth=buildFallback(); logLine("AudioWorklet unavailable ("+e.message+"), using oscillator fallback.","dim"); }
-      synth.out.connect(bus); sendPreset();
-    }
-    S.audioOn=true; S.needResume=false; S.startT=performance.now(); S.limT=0;
-    rampParam(bus.gain,1,0.02);
-    rampParam(master.gain,volGain(),0.12);
+    if(!AC) AC=new (window.AudioContext||window.webkitAudioContext)({latencyHint:"interactive",sampleRate:48000});
+    if(!engineNode&&!fallback) buildFallback();   /* instant sound; worklet upgrades async */
+    tryWorkletUpgrade();
+    await Promise.race([AC.resume(),new Promise(function(res){ setTimeout(res,1500); })]);
+    S.audioOn=true;
+    S.sweepStart=performance.now();
+    $("startBtn").innerHTML="STOP<br>ENGINE";
+    $("startBtn").classList.add("running");
+    setPill("pillAudio",true,false,fallback?"ON · FALLBACK":"ON · WORKLET");
     var lat=((AC.outputLatency||0)+(AC.baseLatency||0))*1000;
     $("latOut").textContent=lat>0?Math.round(lat)+" ms":"n/a";
   }catch(e){
-    S.audioOn=false; S.audioBusy=false;
-    updateAudioUI();
-    setPill("pillAudio","err","BLOCKED, TAP START AGAIN");
-    return;
+    setPill("pillAudio",false,true,"BLOCKED, TAP AGAIN");
   }
-  S.audioBusy=false;
-  updateAudioUI();
 }
 function stopAudio(){
-  S.audioOn=false; S.needResume=false;
-  if(AC&&master){
-    rampParam(master.gain,0,0.07);
-    setTimeout(function(){ if(!S.audioOn&&AC.state==="running") AC.suspend(); },450);
-  }
-  updateAudioUI();
+  S.audioOn=false;
+  if(AC) AC.suspend();
+  $("startBtn").innerHTML="START<br>ENGINE";
+  $("startBtn").classList.remove("running");
+  setPill("pillAudio",false,false,"OFF");
 }
-function onAcState(){
-  if(!AC||!S.audioOn) return;
-  if(AC.state==="running"){ S.needResume=false; updateAudioUI(); return; }
-  if(!S.hiddenPause&&!document.hidden){ S.needResume=true; updateAudioUI(); }
+function buildFallback(){
+  var osc=AC.createOscillator(); osc.type="sawtooth";
+  var sub=AC.createOscillator(); sub.type="square";
+  var lp=AC.createBiquadFilter(); lp.type="lowpass"; lp.frequency.value=900;
+  var g=AC.createGain(); g.gain.value=0;
+  var nb=AC.createBuffer(1,AC.sampleRate,AC.sampleRate), d=nb.getChannelData(0);
+  for(var i=0;i<d.length;i++) d[i]=Math.random()*2-1;
+  var noise=AC.createBufferSource(); noise.buffer=nb; noise.loop=true;
+  var ng=AC.createGain(); ng.gain.value=0.02;
+  osc.connect(lp); sub.connect(lp); noise.connect(ng); ng.connect(lp);
+  lp.connect(g); g.connect(AC.destination);
+  osc.start(); sub.start(); noise.start();
+  fallback={osc:osc,sub:sub,lp:lp,g:g,ng:ng};
 }
-function tryResume(){
-  if(S.needResume&&AC){
-    AC.resume().then(function(){ S.needResume=false; rampParam(master.gain,volGain(),0.1); updateAudioUI(); }).catch(function(){});
-  }
-}
-document.addEventListener("pointerup",tryResume,true);
-document.addEventListener("keydown",tryResume,true);
-document.addEventListener("visibilitychange",function(){
-  releaseAll();
-  if(!AC||!S.audioOn) return;
-  if(document.hidden){
-    if(obdLive()) return; /* live in-car use keeps running; the stale guard protects it */
-    S.hiddenPause=true; rampParam(master.gain,0,0.05);
-    setTimeout(function(){ if(document.hidden&&S.hiddenPause&&AC.state==="running") AC.suspend(); },300);
-  }else if(S.hiddenPause){
-    S.hiddenPause=false;
-    AC.resume().then(function(){ rampParam(master.gain,volGain(),0.15); }).catch(function(){ S.needResume=true; updateAudioUI(); });
-  }
-  updateAudioUI();
-});
-function busDip(depth,ms){
-  if(!AC||!bus) return;
-  var t=AC.currentTime, g=bus.gain;
-  g.cancelScheduledValues(t); g.setValueAtTime(g.value,t);
-  g.linearRampToValueAtTime(depth,t+0.025); g.linearRampToValueAtTime(1,t+ms/1000);
-}
-var lastPush=0;
+var lastParamPush=0;
 function pushAudio(now){
-  if(!synth||!AC||now-lastPush<15) return;
-  lastPush=now;
-  if(synth.kind==="worklet"){
-    var P=synth.node.parameters;
-    P.get("rpm").value=S.rpm; P.get("slope").value=clamp(S.rpmSlope,-60000,60000);
-    P.get("load").value=S.load; P.get("cut").value=S.cut; P.get("overrun").value=S.over;
-  }else{
-    var t=AC.currentTime, hz=Math.max(6,S.rpm/120*preset().n);
-    synth.o.frequency.setTargetAtTime(hz,t,0.015); synth.s.frequency.setTargetAtTime(hz/2,t,0.015);
-    synth.lp.frequency.setTargetAtTime(300+2600*S.load+S.rpm*0.15,t,0.03);
-    synth.g.gain.setTargetAtTime(S.rpm>50?(0.18+0.5*S.load)*(1-0.8*S.cut):0,t,0.012);
-    synth.ng.gain.setTargetAtTime(0.02+0.12*S.load,t,0.03);
+  if(!S.audioOn||!AC||now-lastParamPush<33) return;
+  lastParamPush=now;
+  var cut=(now<S.cutUntil)?1:0;
+  var vol=$("vol").value/100;
+  if(engineNode){
+    var p=engineNode.parameters;
+    p.get("rpm").value=S.rpm;
+    p.get("throttle").value=S.throttle;
+    p.get("master").value=vol*0.9;
+    p.get("cut").value=cut;
+  }else if(fallback){
+    var hz=Math.max(20,S.rpm/60*preset().pulses);
+    fallback.osc.frequency.value=hz;
+    fallback.sub.frequency.value=hz/2;
+    fallback.lp.frequency.value=400+3200*S.throttle;
+    fallback.g.gain.value=vol*(0.05+0.2*S.throttle)*(cut?0.1:1);
+    fallback.ng.gain.value=0.01+0.05*S.throttle;
   }
 }
 
-/* ================= Vehicle, gearbox, e-Shift ================= */
-function physics(dt,p,now){
-  var v=S.speed, F=0;
-  if(S.audioOn){
-    if(S.gearbox==="direct"){ F=S.throttle*Math.min(TRACTION,160000/Math.max(v,5)); }
-    else if(S.gear>=1){
-      var tr=RATIOS[S.gear-1]*FINAL, x=Math.max(S.rpm,p.idle)/p.redline;
-      var fuelCut=S.limiter||gearRpm(S.gear)>p.redline;
-      var T=fuelCut?0:p.torque*torqueShape(x)*S.throttle*shiftTorque(now);
-      var Feb=(S.throttle<0.05&&v>0.5)?p.torque*0.1*(0.3+0.7*x)*tr*EFF/R_WHEEL:0;
-      F=Math.min(T*tr*EFF/R_WHEEL,TRACTION)-Feb;
+/* ============ Gearbox + vehicle model ============ */
+function flashShift(txt){
+  var el=$("gearFlash"); el.textContent=txt; el.classList.add("show");
+  setTimeout(function(){el.classList.remove("show");},450);
+}
+function shift(dir,now){
+  if(S.gearbox==="direct") return;
+  var ng=clamp(S.gear+dir,0,8);
+  if(ng===S.gear) return;
+  S.gear=ng; S.lastShift=now;
+  if(dir>0){ S.cutUntil=now+130; flashShift("SHIFT ↑ "+(ng===0?"N":ng)); }
+  else{ S.blipUntil=now+260; flashShift("SHIFT ↓ "+(ng===0?"N":ng)); }
+}
+var lastT=performance.now();
+function step(now){
+  var dt=Math.min(0.05,(now-lastT)/1000); lastT=now;
+  var p=preset();
+
+  /* inputs */
+  if(S.source==="obd"&&S.obd.connected){
+    if(S.obd.speed!=null) S.speedKmh=S.obd.speed;
+    if(S.obd.thr!=null){ S.thrTarget=S.obd.thr; $("throttle").value=Math.round(S.obd.thr*100); }
+  }
+  S.throttle+=(S.thrTarget-S.throttle)*Math.min(1,dt*14);
+
+  /* demo vehicle physics */
+  if(S.source==="demo"){
+    var v=S.speedKmh/3.6, accel=0;
+    if(S.gear>=1&&now>=S.cutUntil){
+      var torque=S.throttle*(2.2+6.2*RATIOS[S.gear-1]/RATIOS[0]);
+      var rpmNow=rpmFromSpeed(S.speedKmh,S.gear);
+      if(rpmNow>p.redline) torque=0;
+      accel+=torque;
     }
+    accel-=0.00042*v*v+0.12;               /* drag + rolling */
+    if(S.brake) accel-=7.5;
+    if(v<=0&&accel<0) accel=0;
+    v=Math.max(0,v+accel*dt);
+    S.speedKmh=v*3.6;
   }
-  if(v>0.01) F-=AERO*v*v+ROLL;
-  F-=S.brake*BRAKE_F;
-  v+=F/MASS*dt;
-  S.speed=v>0?v:0;
-}
-function shiftTorque(now){
-  if(!S.shift) return 1;
-  var e=now-S.shift.t0, sh=S.shift;
-  if(e<sh.cutMs) return sh.dir>0?0:0.4;
-  return Math.min(1,(e-sh.cutMs)/Math.max(1,sh.dur-sh.cutMs));
-}
-function beginShift(dir,now){
-  S.gear+=dir; S.lastShiftT=now;
-  S.shift={dir:dir,t0:now,cutMs:dir>0?85:45,dur:dir>0?190:230};
-  flash((dir>0?"UP ":"DOWN ")+gearLabel(),false);
-  if(dir>0) busDip(0.85,160);
-}
-function requestShift(dir){
-  var now=performance.now(), p=preset();
-  if(S.gearbox==="direct"){ flash("DIRECT: NO GEARS",true); return; }
-  if(S.gearbox==="auto") setGearbox("manual");
-  if(now-S.lastShiftT<200) return;
-  var ng=S.gear+dir;
-  if(ng>8||ng<0) return;
-  if(ng===0&&S.speed*3.6>5){ flash("N ONLY BELOW 5 KM/H",true); return; }
-  if(dir<0&&ng>=1&&gearRpm(ng)>p.redline-150){ flash("OVER-REV BLOCKED",true); return; }
-  beginShift(dir,now);
-}
-function autoShift(now,p,kmh){
-  if(S.gearbox!=="auto"||S.shift||now-S.lastShiftT<650) return;
-  if(S.gear===0){ if(S.throttle>0.1) beginShift(1,now); return; }
-  if(kmh<4){ if(S.gear>1) S.gear=1; return; }
-  var c=gearRpm(S.gear), th=S.throttle;
-  var up=p.idle+1500+Math.pow(th,1.4)*(p.redline-250-p.idle-1500);
-  if(S.gear<8&&c>up&&S.brake<0.3){ beginShift(1,now); return; }
-  if(S.gear>1){
-    var lower=gearRpm(S.gear-1), down=p.idle+350+th*p.redline*0.42+(S.brake>0.3?700:0);
-    var safe=lower<Math.min(up-300,p.redline-500);
-    if(c<down&&safe) beginShift(-1,now);
-    else if(th>0.85&&S.thrRate>2&&lower<p.redline-900) beginShift(-1,now);
-  }
-}
-var lastT=performance.now(), lastUI=0;
-function tick(now){
-  var dt=(now-lastT)/1000;
-  if(!(dt>0)) return;
-  lastT=now; if(dt>0.1) dt=0.1;
-  var p=preset(), live=obdLive(), running=S.audioOn||live;
-  var thrT;
-  if(live){ var tv=obdValue("thr",now); thrT=tv!=null?tv:clamp(OBD.sig.speed.slope/12,0,1); }
-  else thrT=(keys.up||S.gasHeld)?1:S.thrSlider;
-  var prevThr=S.throttle;
-  S.throttle+=(thrT-S.throttle)*Math.min(1,dt*(thrT>S.throttle?14:10));
-  S.thrRate=(S.throttle-prevThr)/dt;
-  S.brake+=(((keys.down||S.brakeIn)?1:0)-S.brake)*Math.min(1,dt*12);
-  if(live){ var sv=obdValue("speed",now); if(sv!=null) S.speed=sv/3.6; } else physics(dt,p,now);
-  var kmh=S.speed*3.6;
-  if(running) autoShift(now,p,kmh);
-  if(S.shift&&now-S.shift.t0>=S.shift.dur) S.shift=null;
-  var tgt, kUp, kDn, coupled=false, cut=0, load=S.throttle;
-  if(!running){ tgt=0; kUp=kDn=3; }
-  else if(S.gearbox==="direct"||S.gear===0){
-    var orpm=(live&&S.gearbox==="direct")?obdValue("rpm",now):null;
-    if(orpm!=null){ tgt=orpm; kUp=kDn=18; }
-    else { tgt=p.idle+Math.pow(S.throttle,1.15)*(p.redline+200-p.idle); kUp=4.5*p.inertia; kDn=2.6*p.inertia; }
+
+  /* rpm derivation */
+  var targetRpm;
+  if(S.gearbox==="direct"){
+    var raw=(S.source==="obd"&&S.obd.rpm!=null)?S.obd.rpm:(p.idle+S.throttle*(p.redline-p.idle));
+    targetRpm=clamp(raw,0,p.redline*1.05);
   }else{
-    var c=gearRpm(S.gear), lock=clamp(kmh/30,0,1), fade=clamp((45-kmh)/15,0,1);
-    var slip=p.idle+S.throttle*(Math.min(4200,p.redline*0.55)-p.idle);
-    tgt=Math.max(c,slip*(1-0.35*lock)*fade,p.idle); kUp=kDn=22; coupled=true;
-    if(S.shift){
-      var e=now-S.shift.t0;
-      if(S.shift.dir>0){ kDn=13; if(e<S.shift.cutMs) cut=1; }
-      else { kUp=15; if(e<S.shift.dur*0.7) tgt=Math.max(tgt,c*1.04); if(e<140) load=Math.max(load,0.55); }
+    if(S.gear===0){
+      targetRpm=p.idle+S.throttle*(p.redline-p.idle);
+    }else{
+      targetRpm=rpmFromSpeed(S.speedKmh,S.gear);
+      /* standstill / launch flare: rev against the clutch */
+      if(S.speedKmh<14&&S.throttle>0.05){
+        var flare=p.idle+1400+S.throttle*(p.redline-p.idle-1400)*(1-S.speedKmh/14);
+        targetRpm=Math.max(targetRpm,flare);
+      }
+      targetRpm=Math.max(targetRpm,p.idle*(S.speedKmh<1?1:0.85));
+    }
+    if(now<S.blipUntil) targetRpm=Math.min(p.redline,targetRpm+1600);
+    /* auto e-Shift */
+    if(S.gearbox==="auto"&&now-S.lastShift>650){
+      if(S.gear>=1&&S.gear<8&&targetRpm>p.redline-350&&S.throttle>0.15) shift(1,now);
+      else if(S.gear>1&&targetRpm<1750&&S.speedKmh>8) shift(-1,now);
+      else if(S.gear===0&&S.throttle>0.1) shift(1,now);
     }
   }
-  var se=now-S.startT;
-  if(S.audioOn&&se<1500){
-    if(se<380){ tgt=180+50*Math.sin(se/22); kUp=kDn=30; cut=Math.max(cut,0.5); load=Math.max(load,0.15); }
-    else tgt=Math.max(tgt,p.idle+700*(1-(se-380)/1120));
+  /* limiter bounce */
+  S.limiter=targetRpm>=p.redline&&S.throttle>0.3;
+  if(S.limiter){
+    targetRpm=p.redline-((now%90)<45?260:0);
+    if(now>=S.cutUntil&&((now%90)<45)) S.cutUntil=now+40;
   }
-  if(running&&tgt<p.idle+60&&se>=1500) tgt+=Math.sin(now/240)*14*p.rough;
-  S.limiter=false;
-  if(running&&tgt>=p.redline&&S.throttle>0.2){
-    S.limiter=true; S.limT+=dt;
-    if((S.limT%0.085)<0.032){ cut=1; tgt=p.redline-260; } else tgt=p.redline;
-  }else S.limT=0;
-  tgt=Math.min(tgt,p.redline*1.03);
-  var prev=S.rpm;
-  S.rpm+=(tgt-S.rpm)*Math.min(1,dt*(tgt>S.rpm?kUp:kDn));
-  if(tgt===0&&S.rpm<5) S.rpm=0;
-  S.rpmSlope=S.rpmSlope*0.6+((S.rpm-prev)/dt)*0.4;
-  var over=0;
-  if(running&&S.throttle<0.08&&S.rpm>p.idle+700&&(coupled||S.rpmSlope<-300)) over=clamp((S.rpm-p.idle-700)/2500,0,1);
-  if(cut>0&&S.shift&&S.shift.dir>0) over=Math.max(over,0.35);
-  S.cut=cut; S.load=clamp(load,0,1); S.over=over;
+  if(!S.audioOn&&S.source==="demo"&&S.thrTarget===0&&S.speedKmh<1) targetRpm=0;
+  var rate=(targetRpm>S.rpm)?dt*7:dt*5;
+  S.rpm+=(targetRpm-S.rpm)*Math.min(1,rate);
+  if(targetRpm===0&&S.rpm<5) S.rpm=0;
+
   pushAudio(now);
-  if(now-lastUI>90){ lastUI=now; updateUI(now); }
+  drawTach();
+  drawCharm();
+  updateTelemetry(now);
+  requestAnimationFrame(step);
 }
 
-/* ================= Tachometer ================= */
-var tach=$("tach"), tctx=tach.getContext("2d"), TW=600, TH=408, tachKey="";
-function sizeTach(){
-  var w=tach.clientWidth; if(!w) return;
-  var h=Math.round(w*0.68), d=Math.min(2,window.devicePixelRatio||1);
-  tach.width=Math.round(w*d); tach.height=Math.round(h*d); tach.style.height=h+"px";
-  tctx.setTransform(d,0,0,d,0,0); TW=w; TH=h; tachKey="";
+/* ============ Tachometer ============ */
+var tach=$("tach"), tctx=tach.getContext("2d");
+var rpmHist=[], thrHist=[], lastTracePush=0, lastLit=-1;
+function displayRpm(now){
+  var p=preset();
+  if(S.sweepStart&&now-S.sweepStart<1150){
+    var t=(now-S.sweepStart)/1150, k;
+    if(t<0.52){ var u=t/0.52; k=1-Math.pow(1-u,3); }
+    else{ var v=(t-0.52)/0.48; k=1-(v*v*(3-2*v)); }
+    return Math.max(S.rpm,p.redline*k);
+  }
+  return S.rpm;
+}
+function updateShiftLights(dRpm,now){
+  var p=preset(), lit=0;
+  if(dRpm>p.redline-120) lit=((now%240)<140)?10:0;
+  else if(dRpm>p.redline*0.52) lit=Math.round((dRpm/p.redline-0.52)/0.48*10);
+  lit=clamp(lit,0,10);
+  if(lit===lastLit) return; lastLit=lit;
+  var leds=$("shiftLights").children;
+  for(var i=0;i<leds.length;i++) leds[i].className="led"+(i<lit?" on":"");
+}
+function drawTrace(now){
+  if(now-lastTracePush>33){
+    lastTracePush=now;
+    rpmHist.push(S.rpm); thrHist.push(S.throttle);
+    if(rpmHist.length>240){ rpmHist.shift(); thrHist.shift(); }
+  }
+  var c=$("trace"); if(!c) return;
+  var x=c.getContext("2d"), W=c.width,H=c.height,p=preset();
+  x.clearRect(0,0,W,H);
+  x.strokeStyle="rgba(120,150,170,.14)"; x.lineWidth=1;
+  for(var g=1;g<4;g++){ x.beginPath(); x.moveTo(0,H*g/4); x.lineTo(W,H*g/4); x.stroke(); }
+  var ry=H-6-(H-16)*clamp(p.redline/(p.redline+1000),0,1);
+  x.strokeStyle="rgba(255,70,50,.65)"; x.setLineDash([7,6]);
+  x.beginPath(); x.moveTo(0,ry); x.lineTo(W,ry); x.stroke(); x.setLineDash([]);
+  function plot(hist,max,color,fill){
+    if(hist.length<2) return;
+    x.beginPath();
+    for(var i=0;i<hist.length;i++){
+      var px=W-(hist.length-1-i)/(239)*W;
+      var py=H-6-(H-16)*clamp(hist[i]/max,0,1);
+      if(i===0) x.moveTo(px,py); else x.lineTo(px,py);
+    }
+    x.strokeStyle=color; x.lineWidth=2.5; x.stroke();
+    if(fill){ x.lineTo(W,H); x.lineTo(W-(hist.length-1)/239*W,H); x.closePath(); x.fillStyle=fill; x.fill(); }
+  }
+  plot(thrHist,1,"rgba(57,213,232,.9)",null);
+  plot(rpmHist,p.redline+1000,"#ffb224","rgba(255,178,36,.10)");
 }
 function drawTach(){
-  var p=preset(), key=[Math.round(S.rpm/5),Math.round(S.speed*3.6),gearLabel(),Math.round(S.throttle*60),S.limiter,S.preset,TW].join("|");
-  if(key===tachKey) return; tachKey=key;
-  var W=TW, H=TH, cx=W/2, cy=H*0.55, R=Math.min(W*0.44,H*0.5), maxR=Math.ceil(p.redline/1000)*1000+1000;
+  var now=performance.now();
+  var W=tach.width,H=tach.height,cx=W/2,cy=H*0.54,R=Math.min(W,H)*0.43;
+  var p=preset(), maxR=Math.ceil(p.redline/1000)*1000+1000;
+  var dRpm=displayRpm(now);
+  updateShiftLights(dRpm,now);
+  drawTrace(now);
   var a0=Math.PI*0.78, a1=Math.PI*2.22;
-  function ang(r){ return a0+(a1-a0)*clamp(r/maxR,0,1); }
-  var ctx=tctx, sans="system-ui,-apple-system,Segoe UI,Roboto,sans-serif", mono="ui-monospace,Menlo,Consolas,monospace";
-  ctx.clearRect(0,0,W,H);
-  var gr=ctx.createRadialGradient(cx,cy,R*0.2,cx,cy,R*1.15); gr.addColorStop(0,"#161d23"); gr.addColorStop(1,"#0b0f12");
-  ctx.fillStyle=gr; ctx.beginPath(); ctx.arc(cx,cy,R*1.1,0,7); ctx.fill(); ctx.strokeStyle="#2c3740"; ctx.lineWidth=2; ctx.stroke();
-  ctx.lineCap="butt"; ctx.strokeStyle="#ff5a46"; ctx.lineWidth=R*0.05;
-  ctx.beginPath(); ctx.arc(cx,cy,R*0.94,ang(p.redline),ang(maxR)); ctx.stroke();
-  ctx.strokeStyle="rgba(57,213,232,.85)"; ctx.lineWidth=R*0.025;
-  ctx.beginPath(); ctx.arc(cx,cy,R*0.8,a0,a0+(a1-a0)*S.throttle); ctx.stroke();
-  ctx.textAlign="center"; ctx.textBaseline="middle";
-  for(var r=0;r<=maxR;r+=500){
-    var a=ang(r), major=r%1000===0, r1=R*(major?0.85:0.9), r2=R*0.97;
-    ctx.strokeStyle=r>=p.redline?"#ff5a46":"#71828e"; ctx.lineWidth=major?3:1.5;
-    ctx.beginPath(); ctx.moveTo(cx+Math.cos(a)*r1,cy+Math.sin(a)*r1); ctx.lineTo(cx+Math.cos(a)*r2,cy+Math.sin(a)*r2); ctx.stroke();
-    if(major){ ctx.fillStyle=r>=p.redline?"#ff7a6a":"#c7d3db"; ctx.font="700 "+Math.round(R*0.11)+"px "+sans; ctx.fillText(String(r/1000),cx+Math.cos(a)*R*0.71,cy+Math.sin(a)*R*0.71); }
+  function ang(rpm){ return a0+(a1-a0)*clamp(rpm/maxR,0,1); }
+  tctx.clearRect(0,0,W,H);
+  var grad=tctx.createRadialGradient(cx,cy,R*0.15,cx,cy,R*1.14);
+  grad.addColorStop(0,"#182028"); grad.addColorStop(0.72,"#10161c"); grad.addColorStop(1,"#0a0e11");
+  tctx.fillStyle=grad; tctx.beginPath(); tctx.arc(cx,cy,R*1.13,0,7); tctx.fill();
+  tctx.strokeStyle="#33424e"; tctx.lineWidth=2; tctx.stroke();
+  tctx.strokeStyle="rgba(255,178,36,.16)"; tctx.lineWidth=1;
+  tctx.beginPath(); tctx.arc(cx,cy,R*1.06,0,7); tctx.stroke();
+  /* redline arc */
+  tctx.strokeStyle="#ff4632"; tctx.lineWidth=15;
+  tctx.beginPath(); tctx.arc(cx,cy,R*0.95,ang(p.redline),ang(maxR)); tctx.stroke();
+  /* throttle arc, cyan data */
+  tctx.strokeStyle="rgba(57,213,232,.9)"; tctx.lineWidth=7;
+  tctx.beginPath(); tctx.arc(cx,cy,R*0.805,a0,a0+(a1-a0)*S.throttle); tctx.stroke();
+  tctx.textAlign="center"; tctx.textBaseline="middle";
+  for(var r=0;r<=maxR;r+=250){
+    var a=ang(r), major=(r%1000===0), half=(r%500===0);
+    var r1=R*(major?0.855:(half?0.885:0.91)), r2=R*0.98;
+    tctx.strokeStyle=r>=p.redline?"#ff4632":(major?"#8fa3b0":"#46545f");
+    tctx.lineWidth=major?5:2;
+    tctx.beginPath();
+    tctx.moveTo(cx+Math.cos(a)*r1,cy+Math.sin(a)*r1);
+    tctx.lineTo(cx+Math.cos(a)*r2,cy+Math.sin(a)*r2); tctx.stroke();
+    if(major){
+      tctx.fillStyle=r>=p.redline?"#ff6a58":"#d5dfe6";
+      tctx.font="700 "+Math.round(R*0.145)+"px 'Barlow Condensed',Archivo,system-ui";
+      tctx.fillText(String(r/1000),cx+Math.cos(a)*R*0.71,cy+Math.sin(a)*R*0.71);
+    }
   }
-  var lit=clamp(Math.floor((S.rpm-(p.redline-2200))/2000*5),0,5);
-  for(var k=0;k<5;k++){
-    var on=S.limiter||k<lit;
-    ctx.fillStyle=on?(k<2?"#43e08a":(k<4?"#ffb224":"#ff5a46")):"#1e262d";
-    ctx.beginPath(); ctx.arc(cx+(k-2)*R*0.13,cy-R*0.5,R*0.045,0,7); ctx.fill();
-  }
-  ctx.fillStyle="#8a99a5"; ctx.font="600 "+Math.round(R*0.055)+"px "+mono; ctx.fillText(S.limiter?"LIMITER":"RPM x1000",cx,cy-R*0.34);
-  var na=ang(S.rpm);
-  ctx.strokeStyle=S.limiter?"#ff5a46":"#ffb224"; ctx.lineWidth=R*0.025; ctx.lineCap="round";
-  ctx.beginPath(); ctx.moveTo(cx-Math.cos(na)*R*0.15,cy-Math.sin(na)*R*0.15); ctx.lineTo(cx+Math.cos(na)*R*0.9,cy+Math.sin(na)*R*0.9); ctx.stroke();
-  ctx.fillStyle="#1d262e"; ctx.beginPath(); ctx.arc(cx,cy,R*0.08,0,7); ctx.fill();
-  ctx.fillStyle="#eef3f6"; ctx.font="900 "+Math.round(R*0.2)+"px "+sans; ctx.fillText(String(Math.round(S.rpm)),cx,cy+R*0.34);
-  ctx.fillStyle="#aebcc6"; ctx.font="600 "+Math.round(R*0.075)+"px "+mono;
-  ctx.fillText(Math.round(S.speed*3.6)+" km/h  |  GEAR "+gearLabel(),cx,cy+R*0.52);
-  ctx.fillStyle="#ffb224"; ctx.font="900 "+Math.round(R*0.1)+"px "+sans; ctx.fillText(p.name.toUpperCase(),cx,cy+R*0.7);
+  /* rpm digital above hub */
+  tctx.fillStyle="#667985"; tctx.font="600 "+Math.round(R*0.052)+"px 'IBM Plex Mono',monospace";
+  tctx.fillText("RPM x 1000",cx,cy-R*0.47);
+  tctx.fillStyle="#f2f5f7"; tctx.font="700 "+Math.round(R*0.21)+"px 'Barlow Condensed',Archivo,system-ui";
+  tctx.fillText(String(Math.round(dRpm)),cx,cy-R*0.32);
+  /* tapered needle */
+  var na=ang(dRpm), nx=Math.cos(na), ny=Math.sin(na), px=-ny, py=nx;
+  tctx.fillStyle=S.limiter?"#ff4632":"#ffb224";
+  tctx.beginPath();
+  tctx.moveTo(cx+nx*R*0.92,cy+ny*R*0.92);
+  tctx.lineTo(cx+px*R*0.022-nx*R*0.14,cy+py*R*0.022-ny*R*0.14);
+  tctx.lineTo(cx-px*R*0.022-nx*R*0.14,cy-py*R*0.022-ny*R*0.14);
+  tctx.closePath(); tctx.fill();
+  tctx.fillStyle="#1d262e"; tctx.beginPath(); tctx.arc(cx,cy,R*0.085,0,7); tctx.fill();
+  tctx.strokeStyle="#46545f"; tctx.lineWidth=2; tctx.stroke();
+  /* gear + speed inside the dial */
+  var gearTxt=S.gearbox==="direct"?"D":(S.gear===0?"N":String(S.gear));
+  tctx.fillStyle="#ffb224"; tctx.font="700 "+Math.round(R*0.30)+"px 'Barlow Condensed',Archivo,system-ui";
+  tctx.fillText(gearTxt,cx-R*0.30,cy+R*0.36);
+  tctx.fillStyle="#f2f5f7";
+  tctx.fillText(String(Math.round(S.speedKmh)),cx+R*0.30,cy+R*0.36);
+  tctx.fillStyle="#667985"; tctx.font="600 "+Math.round(R*0.052)+"px 'IBM Plex Mono',monospace";
+  tctx.fillText("GEAR",cx-R*0.30,cy+R*0.55);
+  tctx.fillText("KM/H",cx+R*0.30,cy+R*0.55);
+  tctx.fillStyle="#ffb224"; tctx.font="700 "+Math.round(R*0.115)+"px 'Barlow Condensed',Archivo,system-ui";
+  tctx.fillText(p.name.toUpperCase()+" · "+p.desc.toUpperCase(),cx,cy+R*0.70);
+}
+var lastTele=0;
+function updateTelemetry(now){
+  if(now-lastTele<100) return; lastTele=now;
+  $("tRpm").textContent=Math.round(S.rpm).toLocaleString();
+  $("tSpeed").innerHTML=Math.round(S.speedKmh)+" <span>km/h</span>";
+  $("tGear").textContent=S.gearbox==="direct"?"D":(S.gear===0?"N":S.gear);
+  $("tThr").innerHTML=Math.round(S.throttle*100)+"<span>%</span>";
+  $("thrVal").textContent=Math.round(S.thrTarget*100)+"%";
+  $("tFire").innerHTML=Math.round(S.rpm/60*preset().pulses)+" <span>Hz</span>";
+  $("tPoll").textContent=S.obd.connected&&S.obd.pollMs?Math.round(S.obd.pollMs)+" ms":"-";
+  $("cGear").textContent=S.gearbox==="direct"?"D":(S.gear===0?"N":S.gear);
+  $("cRpm").textContent=Math.round(S.rpm).toLocaleString()+" rpm";
+  $("cSpeed").textContent=Math.round(S.speedKmh)+" km/h · "+preset().name;
+  $("cPreset").firstChild.textContent=preset().name;
+  $("cStart").textContent=S.audioOn?"STOP":"START";
+  var badge=$("sourceBadge"), state, cls;
+  if(S.source==="demo"){ state="SIMULATED"; cls="sourcebadge"; }
+  else if(!S.obd.connected){ state="NO SIGNAL · CONNECT OBD"; cls="sourcebadge nosignal"; }
+  else if(now-S.obd.lastPidAt>1600){ state="STALE DATA"; cls="sourcebadge stale"; }
+  else{ state="LIVE · OBD-II"; cls="sourcebadge live"; }
+  if(badge.textContent!==state){ badge.textContent=state; badge.className=cls; }
+  $("drawerState").textContent="TELEMETRY · "+state+(S.obd.connected&&S.obd.pollMs?" · POLL "+Math.round(S.obd.pollMs)+" MS":"")+" · ADAPTER LOG";
 }
 
-/* ================= UI ================= */
-var flashTimer=0;
-function flash(txt,announce){
-  var el=$("gearFlash"); el.textContent=txt; el.classList.add("show");
-  clearTimeout(flashTimer); flashTimer=setTimeout(function(){ el.classList.remove("show"); },650);
-  S.msg=txt; S.msgUntil=performance.now()+1200;
-  if(announce) $("srLive").textContent=txt;
-}
-var lastStats=0;
-function updateUI(now){
-  var p=preset(), rpm=Math.round(S.rpm), kmh=Math.round(S.speed*3.6), gl=gearLabel(), live=obdLive();
-  $("tRpm").textContent=rpm.toLocaleString("en-US");
-  $("tSpeed").textContent=kmh; $("tGear").textContent=gl;
-  $("tThr").textContent=Math.round(S.throttle*100);
-  $("tFire").textContent=Math.round(S.rpm/120*p.n);
-  $("tLoad").textContent=S.cut>0.5?"CUT":(S.over>0.05?"OVR":Math.round(S.load*100)+"%");
-  var connected=OBD.state==="live", lastS=Math.max(OBD.sig.speed.t,OBD.sig.thr.t);
-  var age=connected&&lastS>0?now-lastS:null;
-  $("tPoll").textContent=connected&&OBD.rtt?Math.round(OBD.rtt):"-";
-  $("tAge").textContent=age!=null?Math.round(age):"-";
-  $("thrVal").textContent=Math.round((live?S.throttle:S.thrSlider)*100)+"%";
-  if(live) $("throttle").value=Math.round(S.throttle*100);
-  if(connected){
-    var st=age==null?(now-OBD.liveT>STALE_MS*2):age>STALE_MS;
-    if(st!==OBD.stale){ OBD.stale=st; updateObdPill(); }
-  }
-  $("cGear").textContent=gl; $("cRpm").textContent=rpm.toLocaleString("en-US"); $("cSpeed").textContent=kmh;
-  $("cMode").textContent=S.gearbox==="auto"?"AUTO":(S.gearbox==="manual"?"PADDLES":"DIRECT");
-  var bar=$("cBar"); bar.style.width=clamp(S.rpm/p.redline*100,0,100).toFixed(1)+"%";
-  bar.className=(S.limiter||S.rpm>p.redline-600)?"hot":"";
-  var cs=now<S.msgUntil?S.msg:(S.needResume?"TAP TO RESUME":(!S.audioOn&&!live?"TAP START":(p.name+(live?" | OBD LIVE":" | DEMO"))));
-  if($("cStat").textContent!==cs) $("cStat").textContent=cs;
-  if(now-lastStats>500){ lastStats=now; updateObdStats(); }
-}
+/* ============ UI wiring ============ */
 var presetBox=$("presets");
 PRESETS.forEach(function(p,i){
   var b=document.createElement("button");
-  b.type="button"; b.className="preset"; b.setAttribute("aria-pressed",i===0?"true":"false");
-  var pn=document.createElement("span"); pn.className="pn"; pn.textContent=p.name;
-  var pd=document.createElement("span"); pd.className="pd"; pd.textContent=p.desc+", redline "+(p.redline/1000).toFixed(1)+"k";
-  b.appendChild(pn); b.appendChild(pd);
+  b.className="preset"; b.setAttribute("aria-pressed",i===0?"true":"false");
+  b.innerHTML='<span class="pn">'+p.name+'</span><span class="pd">'+p.desc+'<br>'+p.pulses+' pulses/rev · '+(p.redline/1000)+'k</span>';
   b.addEventListener("click",function(){ setPreset(i); });
   presetBox.appendChild(b);
 });
 function setPreset(i){
-  S.preset=i; var p=preset(), kids=presetBox.children;
+  S.preset=i;
+  var kids=presetBox.children;
   for(var k=0;k<kids.length;k++) kids[k].setAttribute("aria-pressed",k===i?"true":"false");
-  $("cPresetName").textContent=p.name;
-  if(S.rpm>p.redline) S.rpm=p.redline;
-  tachKey="";
-  if(synth&&AC){
-    rampParam(bus.gain,0,0.015); clearTimeout(presetTimer);
-    presetTimer=setTimeout(function(){ sendPreset(); rampParam(bus.gain,1,0.05); },70);
-  }
+  if(engineNode) engineNode.port.postMessage({preset:i});
+  if(S.audioOn) S.sweepStart=performance.now();
 }
-function segSet(id,val){
-  var kids=$(id).querySelectorAll("button");
-  for(var k=0;k<kids.length;k++) kids[k].setAttribute("aria-pressed",kids[k].dataset.v===val?"true":"false");
-}
-function setSource(v){
-  S.source=v; segSet("sourceSeg",v); updateSourcePill();
-  if(v==="obd"&&OBD.state!=="live") logLine("Source set to OBD. Until the adapter is live, demo inputs keep driving the sound.","dim");
-  $("throttle").disabled=obdLive();
-}
-function setGearbox(v){
-  var was=S.gearbox; S.gearbox=v; segSet("gearSeg",v); S.shift=null;
-  if(was==="direct"&&v!=="direct"){
-    var g=1;
-    for(var k=8;k>=1;k--){ if(gearRpm(k)>preset().idle+400){ g=k; break; } }
-    S.gear=g;
-  }
-  tachKey="";
-}
-$("sourceSeg").addEventListener("click",function(e){ var b=e.target.closest("button"); if(b) setSource(b.dataset.v); });
-$("gearSeg").addEventListener("click",function(e){ var b=e.target.closest("button"); if(b) setGearbox(b.dataset.v); });
-$("startBtn").addEventListener("click",startAudio);
-$("cStart").addEventListener("click",startAudio);
-$("vol").addEventListener("input",function(e){
-  S.vol=Number(e.target.value); $("volVal").textContent=S.vol+"%";
-  if(AC&&master&&S.audioOn&&!S.hiddenPause) rampParam(master.gain,volGain(),0.05);
-});
-$("throttle").addEventListener("input",function(e){ if(!obdLive()) S.thrSlider=Number(e.target.value)/100; });
-var holds=[];
-function holdBtn(el,on,off){
-  var active=false;
-  function press(){ active=true; el.classList.add("held"); el.setAttribute("aria-pressed","true"); on(); }
-  function down(e){
-    if(e.button>0) return; e.preventDefault();
-    try{ el.setPointerCapture(e.pointerId); }catch(x){}
-    if(!active) press();
-  }
-  function up(){ if(!active) return; active=false; el.classList.remove("held"); el.setAttribute("aria-pressed","false"); off(); }
-  el.addEventListener("pointerdown",down);
-  el.addEventListener("pointerup",up); el.addEventListener("pointercancel",up); el.addEventListener("lostpointercapture",up);
-  el.addEventListener("keydown",function(e){
-    if((e.key===" "||e.key==="Enter")&&!e.repeat){ e.preventDefault(); e.stopPropagation(); if(!active) press(); }
+function segWire(id,attr,fn){
+  var box=$(id);
+  box.addEventListener("click",function(e){
+    var b=e.target.closest("button"); if(!b) return;
+    var kids=box.children;
+    for(var k=0;k<kids.length;k++) kids[k].setAttribute("aria-pressed",kids[k]===b?"true":"false");
+    fn(b.dataset[attr]);
   });
-  el.addEventListener("keyup",function(e){ if(e.key===" "||e.key==="Enter"){ e.preventDefault(); e.stopPropagation(); up(); startIfOff(); } });
-  el.addEventListener("blur",up);
-  holds.push(up);
 }
-function releaseAll(){
-  keys.up=false; keys.down=false; $("brakeBtn").classList.remove("held");
-  holds.forEach(function(f){ f(); });
+segWire("sourceSeg","source",function(v){
+  S.source=v;
+  setPill("pillSource",true,false,v==="demo"?"DEMO DRIVE":"OBD-II LIVE");
+  if(v==="obd") $("garageDrawer").open=true;
+  if(v==="obd"&&!S.obd.connected) logLine("Source set to OBD, connect the adapter below. Demo physics paused; speed/throttle will come from PIDs.","dim");
+});
+segWire("gearSeg","gearbox",function(v){ S.gearbox=v; if(v!=="direct"&&S.gear===0)S.gear=1; });
+$("startBtn").addEventListener("click",startAudio);
+$("throttle").addEventListener("input",function(e){
+  if(S.source==="obd"&&S.obd.connected) return;
+  e.target.dataset.trim=e.target.value;
+  S.thrTarget=e.target.value/100;
+  $("gasBtn").style.setProperty("--fill",e.target.value+"%");
+});
+function holdBtn(el,on,off){
+  function start(e){ e.preventDefault(); el.classList.add("held"); on(); }
+  function end(){ el.classList.remove("held"); off(); }
+  el.addEventListener("pointerdown",start);
+  el.addEventListener("pointerup",end);
+  el.addEventListener("pointerleave",end);
+  el.addEventListener("pointercancel",end);
 }
-function gasOn(){ S.gasHeld=true; } function gasOff(){ S.gasHeld=false; }
-function brakeOn(){ S.brakeIn=true; } function brakeOff(){ S.brakeIn=false; }
-function startIfOff(){ if(!S.audioOn) startAudio(); }
-holdBtn($("gasBtn"),gasOn,gasOff); holdBtn($("cRev"),gasOn,gasOff);
-holdBtn($("brakeBtn"),brakeOn,brakeOff); holdBtn($("cBrake"),brakeOn,brakeOff);
-$("gasBtn").addEventListener("click",function(e){ if(e.detail>0) startIfOff(); });
-$("cRev").addEventListener("click",function(e){ if(e.detail>0) startIfOff(); });
-$("shiftUp").addEventListener("click",function(){ requestShift(1); });
-$("shiftDown").addEventListener("click",function(){ requestShift(-1); });
-$("cUp").addEventListener("click",function(){ requestShift(1); });
-$("cDown").addEventListener("click",function(){ requestShift(-1); });
-$("cPreset").addEventListener("click",function(){ setPreset((S.preset+1)%PRESETS.length); });
+holdBtn($("brakeBtn"),function(){S.brake=true;},function(){S.brake=false;});
+(function(){
+  var gas=$("gasBtn"), down=false;
+  function setGas(p){
+    if(S.source==="obd"&&S.obd.connected) return;
+    S.thrTarget=p;
+    $("throttle").value=Math.round(p*100);
+    gas.style.setProperty("--fill",Math.round(p*100)+"%");
+  }
+  function pressure(e){
+    var r=gas.getBoundingClientRect();
+    return clamp(1-(e.clientY-r.top)/r.height,0.15,1);
+  }
+  gas.addEventListener("pointerdown",function(e){
+    e.preventDefault(); down=true; gas.classList.add("held");
+    try{gas.setPointerCapture(e.pointerId);}catch(err){}
+    if(!S.audioOn) startAudio();
+    setGas(Math.max(pressure(e),0.55));
+  });
+  gas.addEventListener("pointermove",function(e){ if(down) setGas(pressure(e)); });
+  function release(){
+    if(!down) return; down=false; gas.classList.remove("held");
+    if(!keys.up) setGas(Number($("throttle").dataset.trim||0)/100);
+    gas.style.setProperty("--fill",(keys.up?100:Number($("throttle").dataset.trim||0))+"%");
+  }
+  gas.addEventListener("pointerup",release);
+  gas.addEventListener("pointercancel",release);
+  gas.addEventListener("pointerleave",release);
+})();
+$("shiftUp").addEventListener("click",function(){ if(S.gearbox==="auto")setGearboxManual(); shift(1,performance.now()); });
+$("shiftDown").addEventListener("click",function(){ if(S.gearbox==="auto")setGearboxManual(); shift(-1,performance.now()); });
+function setGearboxManual(){
+  S.gearbox="manual";
+  var kids=$("gearSeg").children;
+  for(var k=0;k<kids.length;k++) kids[k].setAttribute("aria-pressed",kids[k].dataset.gearbox==="manual"?"true":"false");
+}
+var keys={};
 document.addEventListener("keydown",function(e){
-  if(e.ctrlKey||e.metaKey||e.altKey) return;
-  var tag=e.target&&e.target.tagName, k=e.key;
-  if(tag==="INPUT"||tag==="TEXTAREA"||tag==="SELECT") return;
-  if(k==="ArrowUp"){ e.preventDefault(); keys.up=true; return; }
-  if(k==="ArrowDown"){ e.preventDefault(); keys.down=true; $("brakeBtn").classList.add("held"); return; }
   if(e.repeat) return;
-  if(k==="."||k==="]") requestShift(1);
-  else if(k===","||k==="[") requestShift(-1);
-  else if(k>="1"&&k<="6") setPreset(Number(k)-1);
-  else if(k===" "&&tag!=="BUTTON"&&tag!=="SUMMARY"&&tag!=="A"){ e.preventDefault(); startAudio(); }
+  if(e.key==="ArrowUp"){ keys.up=true; e.preventDefault(); }
+  else if(e.key==="ArrowDown"){ S.brake=true; $("brakeBtn").classList.add("held"); e.preventDefault(); }
+  else if(e.key==="."||e.key==="]"){ if(S.gearbox==="auto")setGearboxManual(); shift(1,performance.now()); }
+  else if(e.key===","||e.key==="["){ if(S.gearbox==="auto")setGearboxManual(); shift(-1,performance.now()); }
+  else if(e.key>="1"&&e.key<="6") setPreset(Number(e.key)-1);
+  else if(e.key===" "&&e.target===document.body){ e.preventDefault(); startAudio(); }
+  syncKeyThrottle();
 });
 document.addEventListener("keyup",function(e){
-  if(e.key==="ArrowUp") keys.up=false;
-  if(e.key==="ArrowDown"){ keys.down=false; $("brakeBtn").classList.remove("held"); }
+  if(e.key==="ArrowUp"){ keys.up=false; }
+  if(e.key==="ArrowDown"){ S.brake=false; $("brakeBtn").classList.remove("held"); }
+  syncKeyThrottle();
 });
-window.addEventListener("blur",releaseAll);
-document.addEventListener("contextmenu",function(e){ if(isCharm()) e.preventDefault(); });
-
-/* ================= OBD-II over Web Bluetooth (ELM327) ================= */
-var SERIAL_SVCS=[0xfff0,0xffe0,0x18f0,0xffe5,0xfff5,"6e400001-b5a3-f393-e0a9-e50e24dcca9e","e7810a71-73ae-499d-8c15-faa9aef0c3f2"];
-var DEFS={speed:{key:"speed",pid:"0D",n:1},pedal:{key:"pedal",pid:"49",n:1},tps:{key:"tps",pid:"11",n:1},rpm:{key:"rpm",pid:"0C",n:2}};
-var DEF_BY_PID={};
-Object.keys(DEFS).forEach(function(k){ DEF_BY_PID[DEFS[k].pid]=DEFS[k]; });
-function mkSig(){ return {v:null,t:0,slope:0,hz:0,n:0}; }
-var OBD={state:"off",note:"",stale:false,device:null,rx:null,tx:null,loopId:0,user:false,rc:false,rtt:0,timeout:400,late:0,timeouts:0,errors:0,liveT:0,
-  sig:{speed:mkSig(),thr:mkSig(),rpm:mkSig()},cal:{min:1,max:0},thrSrc:"-"};
-var elm={buf:"",pending:null,dec:null,suffix:true,staleUntil:0}, ENC=new TextEncoder();
-function obdLive(){ return OBD.state==="live"&&S.source==="obd"; }
-function resetSignals(full){
-  OBD.sig={speed:mkSig(),thr:mkSig(),rpm:mkSig()}; OBD.cal={min:1,max:0}; OBD.stale=false; OBD.rtt=0; OBD.timeout=400;
-  if(full) Object.keys(DEFS).forEach(function(k){ var d=DEFS[k]; d.sup=null; d.miss=0; d.seen=false; d.cr=0; });
+function syncKeyThrottle(){
+  if(S.source==="obd"&&S.obd.connected) return;
+  S.thrTarget=keys.up?1:Number($("throttle").value)/100;
+  if(keys.up) $("throttle").value=100; else if(document.activeElement!==$("throttle")) $("throttle").value=Math.round(S.thrTarget*100);
 }
-resetSignals(true);
+
+/* ============ OBD-II over Web Bluetooth (ELM327) ============ */
+var OBD_SERVICES=[0xfff0,0xffe0,0xffe5,0xfff5,0x18f0,"6e400001-b5a3-f393-e0a9-e50e24dcca9e"];
+var ble={device:null,writeChar:null,buffer:"",pending:null,polling:false};
 function logLine(txt,cls){
   var log=$("obdLog"), div=document.createElement("div");
   if(cls) div.className=cls;
-  div.textContent=new Date().toLocaleTimeString([],{hour12:false})+"  "+txt;
+  div.textContent=txt;
   log.appendChild(div);
-  while(log.children.length>80) log.removeChild(log.firstChild);
+  while(log.children.length>60) log.removeChild(log.firstChild);
   log.scrollTop=log.scrollHeight;
 }
-function clean(t){ return String(t||"").replace(/[\r\n>]+/g," ").trim().slice(0,70)||"(empty)"; }
-function updateSourcePill(){
-  if(S.source==="demo") setPill("pillSource","on","DEMO DRIVE");
-  else if(OBD.state==="live") setPill("pillSource","on","OBD-II LIVE");
-  else setPill("pillSource","warn","OBD (NO LINK), DEMO INPUTS");
-}
-function updateObdPill(){
-  var map={off:["","NOT CONNECTED"],connecting:["warn","CONNECTING"],init:["warn","INITIALIZING"],live:["on","LIVE"],reconnecting:["warn","RECONNECTING"],error:["err","ERROR"]};
-  var m=map[OBD.state], txt=m[1]+(OBD.note?" "+OBD.note:""), cls=m[0];
-  if(OBD.state==="live"&&OBD.stale){ cls="warn"; txt="LIVE, STALE DATA"; }
-  setPill("pillObd",cls,txt);
-  var busy=OBD.state==="connecting"||OBD.state==="init"||OBD.state==="live"||OBD.state==="reconnecting";
-  $("obdConnect").disabled=!navigator.bluetooth||busy;
-  $("obdDisconnect").disabled=OBD.state==="off"||OBD.state==="error";
-  $("obdConnect").textContent=OBD.state==="error"?"Reconnect adapter":"Connect OBD adapter";
-  $("throttle").disabled=obdLive();
-  updateSourcePill();
-}
-function setObd(state,note){ OBD.state=state; OBD.note=note||""; if(state!=="live") OBD.stale=false; updateObdPill(); }
-function hzTxt(s){ return s.n?s.hz.toFixed(1)+" Hz":"n/a"; }
-function supTxt(d){ return d.sup===true?"yes":(d.sup===false?"no":"?"); }
-function updateObdStats(){
-  if(OBD.state==="off"&&!OBD.sig.speed.n){ $("obdStats").textContent="No samples yet."; return; }
-  var s=OBD.sig;
-  $("obdStats").textContent="speed "+hzTxt(s.speed)+" | throttle "+hzTxt(s.thr)+" ("+OBD.thrSrc+") | rpm "+hzTxt(s.rpm)+
-    " | rtt "+(OBD.rtt?Math.round(OBD.rtt)+" ms":"-")+" | timeouts "+OBD.timeouts+" | late "+OBD.late+(elm.suffix?" | single-reply":"");
-}
-function ingest(key,v,t){
-  var s=OBD.sig[key], lim=key==="speed"?40:(key==="rpm"?8000:5);
-  if(s.v!=null){
-    var dtm=t-s.t;
-    if(dtm>20&&dtm<2000){ s.slope=clamp(s.slope*0.4+((v-s.v)/(dtm/1000))*0.6,-lim,lim); s.hz=s.hz?s.hz*0.8+(1000/dtm)*0.2:1000/dtm; }
-    else s.slope=0;
-  }
-  s.v=v; s.t=t; s.n++;
-}
-function ingestThr(raw,t,src){
-  var c=OBD.cal; OBD.thrSrc=src==="pedal"?"pedal 0149":"throttle 0111";
-  if(raw<c.min) c.min=raw;
-  if(raw>c.max) c.max=raw;
-  ingest("thr",clamp((raw-c.min)/Math.max(c.max-c.min,0.35),0,1),t);
-}
-function obdValue(key,now){
-  var s=OBD.sig[key]; if(s.v==null) return null;
-  var age=now-s.t;
-  if(key==="thr"){
-    if(age>STALE_MS) return Math.max(0,s.v*(1-(age-STALE_MS)/700));
-    return clamp(s.v+s.slope*Math.min(age,120)/1000,0,1);
-  }
-  if(age>STALE_MS*3) return key==="rpm"?null:s.v;
-  return Math.max(0,s.v+s.slope*Math.min(age,key==="speed"?350:150)/1000);
-}
-function parseObd(text,t){
-  var lines=String(text).split(/[\r\n]+/), got=0, flags="";
-  for(var i=0;i<lines.length;i++){
-    var s=lines[i].replace(/\s+/g,"").toUpperCase();
-    if(!s||/^(SEARCHING|BUSINIT)/.test(s)) continue;
-    if(s==="?"){ flags="?"; continue; }
-    if(/NODATA|UNABLE|ERROR|STOPPED/.test(s)){ flags=s; continue; }
-    var m=s.match(/^41([0-9A-F]{2})([0-9A-F]+)$/); if(!m) continue;
-    var d=DEF_BY_PID[m[1]]; if(!d) continue;
-    var bytes=[];
-    for(var j=0;j+1<m[2].length&&bytes.length<d.n;j+=2) bytes.push(parseInt(m[2].substr(j,2),16));
-    if(bytes.length<d.n) continue;
-    d.seen=true; d.miss=0; got++;
-    if(d.key==="speed") ingest("speed",bytes[0],t);
-    else if(d.key==="rpm") ingest("rpm",(bytes[0]*256+bytes[1])/4,t);
-    else ingestThr(bytes[0]/255,t,d.key);
-  }
-  return {got:got,flags:flags};
-}
-function applyMask(text,base){
-  var s=String(text).replace(/\s+/g,"").toUpperCase(), re=new RegExp("41"+base+"([0-9A-F]{8})","g"), m, mask=0, found=false;
-  while((m=re.exec(s))){ mask=(mask|parseInt(m[1],16))>>>0; found=true; }
-  if(!found) return false;
-  var b=parseInt(base,16);
-  Object.keys(DEFS).forEach(function(k){
-    var d=DEFS[k], off=parseInt(d.pid,16)-b;
-    if(off>=1&&off<=32) d.sup=((mask>>>(32-off))&1)===1;
-  });
-  return true;
+if(!navigator.bluetooth){
+  $("obdHint").textContent="Web Bluetooth is not available in this browser (Safari/iOS has none). Demo drive works here; for live OBD use Chrome on Android/desktop, or the ESP32-S3 build in the BOM.";
+  $("obdConnect").disabled=true;
 }
 function onNotify(e){
-  var dv=e.target.value, t=performance.now(), i;
-  elm.buf+=elm.dec.decode(new Uint8Array(dv.buffer,dv.byteOffset,dv.byteLength),{stream:true});
-  while((i=elm.buf.indexOf(">"))>=0){
-    var chunk=elm.buf.slice(0,i); elm.buf=elm.buf.slice(i+1);
-    if(elm.pending){ var p=elm.pending; elm.pending=null; clearTimeout(p.timer); p.resolve({text:chunk,t:t}); }
-    else OBD.late++;
+  var v=e.target.value, s="";
+  for(var i=0;i<v.byteLength;i++) s+=String.fromCharCode(v.getUint8(i));
+  ble.buffer+=s;
+  if(ble.buffer.indexOf(">")>=0&&ble.pending){
+    var resp=ble.buffer; ble.buffer="";
+    var p=ble.pending; ble.pending=null; p(resp);
   }
-  if(elm.buf.length>4096) elm.buf=elm.buf.slice(-256);
 }
-function bleWrite(str){
-  var c=OBD.tx, data=ENC.encode(str);
-  if(!c) return Promise.reject(new Error("not connected"));
-  if(c.properties.writeWithoutResponse&&c.writeValueWithoutResponse) return c.writeValueWithoutResponse(data);
-  if(c.writeValueWithResponse) return c.writeValueWithResponse(data);
-  return c.writeValue(data);
-}
-function elmSend(cmd,ms){
+function elmCommand(cmd,timeoutMs){
   return new Promise(function(resolve){
-    var p={resolve:resolve,timer:0};
-    p.timer=setTimeout(function(){
-      if(elm.pending===p){ elm.pending=null; elm.staleUntil=performance.now()+250; resolve({text:"",t:performance.now(),timeout:true}); }
-    },ms);
-    elm.pending=p; elm.buf="";
-    bleWrite(cmd+"\r").catch(function(err){
-      if(elm.pending===p){ clearTimeout(p.timer); elm.pending=null; resolve({text:"",t:performance.now(),error:(err&&err.message)||"write failed"}); }
+    var done=false;
+    var timer=setTimeout(function(){
+      if(!done){ done=true; ble.pending=null; resolve(ble.buffer); ble.buffer=""; }
+    },timeoutMs||1200);
+    ble.pending=function(resp){
+      if(!done){ done=true; clearTimeout(timer); resolve(resp); }
+    };
+    var data=new TextEncoder().encode(cmd+"\r");
+    var w=ble.writeChar;
+    var write=(w.properties.writeWithoutResponse&&w.writeValueWithoutResponse)
+      ? w.writeValueWithoutResponse(data) : w.writeValue(data);
+    Promise.resolve(write).catch(function(err){
+      if(!done){ done=true; clearTimeout(timer); ble.pending=null; resolve("WRITE ERROR "+err.message); }
     });
   });
 }
-async function openGatt(){
-  var server=await OBD.device.gatt.connect(), rx=null, tx=null;
-  for(var i=0;i<SERIAL_SVCS.length&&!rx;i++){
-    var svc=null;
-    try{ svc=await server.getPrimaryService(SERIAL_SVCS[i]); }catch(e){ continue; }
-    var chars=await svc.getCharacteristics(), n=null, w=null;
-    for(var j=0;j<chars.length;j++){
-      var c=chars[j];
-      if(!n&&(c.properties.notify||c.properties.indicate)) n=c;
-      if(!w&&(c.properties.writeWithoutResponse||c.properties.write)) w=c;
-    }
-    if(n&&w){ rx=n; tx=w; logLine("Serial service "+svc.uuid.slice(4,8).toUpperCase()+" found.","dim"); }
-  }
-  if(!rx) throw new Error("no ELM327 serial service (notify + write) found");
-  if(OBD.rx) OBD.rx.removeEventListener("characteristicvaluechanged",onNotify);
-  OBD.rx=rx; OBD.tx=tx; elm.buf=""; elm.dec=new TextDecoder(); elm.pending=null;
-  rx.addEventListener("characteristicvaluechanged",onNotify);
-  await rx.startNotifications();
-}
-async function initElm(warm){
-  elm.suffix=true; elm.staleUntil=0;
-  var cmds=warm?["ATE0","ATS0","ATH0","ATAT2","ATST32"]:["ATZ","ATE0","ATL0","ATS0","ATH0","ATAT2","ATST32","ATSP0"];
-  for(var i=0;i<cmds.length;i++){
-    var r=await elmSend(cmds[i],cmds[i]==="ATZ"?2500:1000);
-    if(r.error) throw new Error(r.error);
-    if(!warm) logLine(cmds[i]+" > "+(r.timeout?"(timeout)":clean(r.text)),"dim");
-  }
-  if(!warm) logLine("Protocol search with 0100, can take several seconds...","dim");
-  var r1=await elmSend("0100",9000);
-  if(r1.error) throw new Error(r1.error);
-  if(warm) return;
-  if(!applyMask(r1.text,"00")) logLine("0100 > "+(r1.timeout?"timeout":clean(r1.text))+". Support unknown; learning by polling.","dim");
-  var r2=await elmSend("0140",2500);
-  if(!r2.error) applyMask(r2.text,"40");
-  logLine("Supported: speed "+supTxt(DEFS.speed)+", pedal "+supTxt(DEFS.pedal)+", throttle "+supTxt(DEFS.tps)+", rpm "+supTxt(DEFS.rpm));
-}
-function pickDef(){
-  var a=[], d=DEFS, tot=0, best=null;
-  if(d.speed.sup!==false) a.push([d.speed,2]);
-  var th=d.pedal.sup!==false?d.pedal:(d.tps.sup!==false?d.tps:null);
-  if(th) a.push([th,3]);
-  if(d.rpm.sup!==false) a.push([d.rpm,S.gearbox==="direct"?3:0.3]);
-  for(var i=0;i<a.length;i++){ a[i][0].cr+=a[i][1]; tot+=a[i][1]; if(!best||a[i][0].cr>best.cr) best=a[i][0]; }
-  if(best) best.cr-=tot;
-  return best;
-}
-async function pollLoop(id){
-  var tmo=0;
-  while(OBD.state==="live"&&id===OBD.loopId){
-    var now=performance.now();
-    if(elm.staleUntil>now){ await sleep(elm.staleUntil-now); elm.buf=""; elm.staleUntil=0; continue; }
-    var d=pickDef();
-    if(!d){ await sleep(250); continue; }
-    var t0=performance.now();
-    var r=await elmSend("01"+d.pid+(elm.suffix?"1":""),OBD.timeout);
-    if(id!==OBD.loopId) return;
-    if(r.error){ if(++OBD.errors>=3){ logLine("Write failed: "+r.error,"bad"); break; } await sleep(150); continue; }
-    OBD.errors=0;
-    if(r.timeout){
-      OBD.timeouts++; d.miss++;
-      if(++tmo>=8){ tmo=0; logLine("Adapter not answering, warm re-init.","bad"); try{ await initElm(true); }catch(e){ logLine("Re-init failed: "+e.message,"bad"); } }
-      continue;
-    }
-    tmo=0;
-    var rtt=r.t-t0;
-    OBD.rtt=OBD.rtt?OBD.rtt*0.8+rtt*0.2:rtt;
-    OBD.timeout=clamp(OBD.rtt*4+120,300,1200);
-    var res=parseObd(r.text,t0+rtt*0.5);
-    if(res.flags==="?"&&elm.suffix){ elm.suffix=false; logLine("Adapter rejected the single-reply suffix; using plain PID requests.","dim"); continue; }
-    if(!res.got){
-      d.miss++;
-      if(!d.seen&&d.miss>=3&&d.sup!==false){ d.sup=false; logLine("01"+d.pid+" not available ("+(res.flags||"no reply")+"), removed from schedule.","dim"); }
-    }
-  }
-  if(id===OBD.loopId&&OBD.state==="live") setObd("error","LINK");
-}
-function goLive(){
-  resetSignals(false); OBD.liveT=performance.now(); setObd("live");
-  if(S.source!=="obd") setSource("obd");
-  logLine("Live. Polling "+(DEFS.pedal.sup!==false?"0149":"0111")+", 010D"+(DEFS.rpm.sup!==false?", 010C":"")+" with weighted scheduling.");
-  OBD.loopId++; pollLoop(OBD.loopId);
-}
-function onGattDrop(){
-  OBD.loopId++; OBD.tx=null;
-  if(elm.pending){ var p=elm.pending; elm.pending=null; clearTimeout(p.timer); p.resolve({text:"",t:performance.now(),error:"disconnected"}); }
-  if(OBD.user||OBD.rc||OBD.state!=="live") return;
-  logLine("Bluetooth link dropped.","bad");
-  reconnectChain();
-}
-async function reconnectChain(){
-  OBD.rc=true;
-  for(var n=1;n<=3&&!OBD.user;n++){
-    setObd("reconnecting",n+"/3");
-    await sleep(700*Math.pow(2,n-1));
-    if(OBD.user) break;
-    try{ await openGatt(); setObd("init"); await initElm(true); OBD.rc=false; goLive(); logLine("Reconnected."); return; }
-    catch(e){ logLine("Reconnect "+n+" failed: "+e.message,"dim"); }
-  }
-  OBD.rc=false;
-  if(!OBD.user){ setObd("error","LINK LOST"); logLine("Could not reconnect. Tap Reconnect to pick the adapter again.","bad"); }
+function parsePid(resp){
+  var hex=resp.replace(/[^0-9A-Fa-f]/g,"").toUpperCase();
+  var m;
+  if((m=hex.match(/410C([0-9A-F]{4})/))){ S.obd.rpm=parseInt(m[1],16)/4; S.obd.lastPidAt=performance.now(); }
+  if((m=hex.match(/410D([0-9A-F]{2})/))){ S.obd.speed=parseInt(m[1],16); S.obd.lastPidAt=performance.now(); }
+  if((m=hex.match(/4111([0-9A-F]{2})/))){ S.obd.thr=parseInt(m[1],16)/255; S.obd.lastPidAt=performance.now(); }
+  return /NO DATA|UNABLE|ERROR/.test(resp.toUpperCase());
 }
 async function obdConnect(){
-  if(!navigator.bluetooth) return;
-  OBD.user=false; OBD.rc=false;
   try{
-    setObd("connecting");
-    logLine("Choose your OBD adapter in the browser dialog.","dim");
-    var dev=await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:SERIAL_SVCS});
-    if(OBD.device) OBD.device.removeEventListener("gattserverdisconnected",onGattDrop);
-    OBD.device=dev; dev.addEventListener("gattserverdisconnected",onGattDrop);
-    logLine("Device: "+(dev.name||"(unnamed)"));
-    resetSignals(true);
-    await openGatt();
-    setObd("init");
-    await initElm(false);
-    goLive();
+    logLine("Requesting Bluetooth device, pick your OBD adapter…","dim");
+    ble.device=await navigator.bluetooth.requestDevice({
+      acceptAllDevices:true, optionalServices:OBD_SERVICES
+    });
+    logLine("Device: "+(ble.device.name||"(unnamed)"));
+    ble.device.addEventListener("gattserverdisconnected",function(){
+      S.obd.connected=false; ble.polling=false;
+      setPill("pillObd",false,true,"DISCONNECTED");
+      $("obdDisconnect").disabled=true; $("obdConnect").disabled=false;
+      logLine("Adapter disconnected.","dim");
+    });
+    var server=await ble.device.gatt.connect();
+    var services=await server.getPrimaryServices();
+    var notifyChar=null;
+    for(var si=0;si<services.length&&!(notifyChar&&ble.writeChar);si++){
+      var chars=await services[si].getCharacteristics();
+      for(var ci=0;ci<chars.length;ci++){
+        var c=chars[ci];
+        if(c.properties.notify||c.properties.indicate) notifyChar=notifyChar||c;
+        if(c.properties.write||c.properties.writeWithoutResponse) ble.writeChar=ble.writeChar||c;
+      }
+      logLine("Service "+services[si].uuid+" · "+chars.length+" characteristic(s)","dim");
+    }
+    if(!notifyChar||!ble.writeChar) throw new Error("No serial (notify+write) characteristic found, is this an ELM327 BLE adapter?");
+    await notifyChar.startNotifications();
+    notifyChar.addEventListener("characteristicvaluechanged",onNotify);
+    logLine("Serial channel open. Initializing ELM327…","dim");
+    var init=["ATZ","ATE0","ATL0","ATS0","ATH0","ATSP0"];
+    for(var ii=0;ii<init.length;ii++){
+      var r=await elmCommand(init[ii],ii===0?2500:900);
+      logLine(init[ii]+" → "+r.replace(/[\r\n>]+/g," ").trim());
+    }
+    S.obd.connected=true;
+    setPill("pillObd",true,false,"CONNECTED");
+    $("obdDisconnect").disabled=false; $("obdConnect").disabled=true;
+    if(S.source!=="obd"){
+      document.querySelector('#sourceSeg [data-source="obd"]').click();
+    }
+    logLine("Polling PIDs 010C (rpm) · 010D (speed) · 0111 (throttle). NO DATA for rpm is normal on many EVs, e-Shift derives it from speed.","dim");
+    pollLoop();
   }catch(err){
-    var cancelled=err&&err.name==="NotFoundError";
-    logLine(cancelled?"No device chosen.":"Connect failed: "+((err&&err.message)||err),cancelled?"dim":"bad");
-    OBD.loopId++;
-    if(OBD.device&&OBD.device.gatt.connected){ OBD.user=true; OBD.device.gatt.disconnect(); }
-    setObd(cancelled?"off":"error",cancelled?"":"CONNECT FAILED");
+    logLine("Connect failed: "+err.message);
+    setPill("pillObd",false,true,"CONNECT FAILED");
   }
 }
-function obdDisconnect(){
-  OBD.user=true; OBD.loopId++;
-  if(OBD.device&&OBD.device.gatt.connected) OBD.device.gatt.disconnect();
-  setObd("off"); logLine("Disconnected by user.","dim");
+async function pollLoop(){
+  if(ble.polling) return;
+  ble.polling=true;
+  var cycle=["010C","010D","0111","010D"], idx=0, noRpmWarned=false;
+  while(S.obd.connected&&ble.polling){
+    var cmd=cycle[idx%cycle.length]; idx++;
+    var t0=performance.now();
+    var resp=await elmCommand(cmd,700);
+    var ms=performance.now()-t0;
+    S.obd.pollMs=S.obd.pollMs?S.obd.pollMs*0.7+ms*0.3:ms;
+    var noData=parsePid(resp);
+    if(cmd==="010C"&&noData&&!noRpmWarned){
+      noRpmWarned=true;
+      logLine("010C → NO DATA: this car doesn't report RPM (typical EV). Virtual e-Shift will derive rpm from speed + gear.","dim");
+      S.obd.rpm=null;
+    }
+  }
+  ble.polling=false;
 }
 $("obdConnect").addEventListener("click",obdConnect);
-$("obdDisconnect").addEventListener("click",obdDisconnect);
-if(!navigator.bluetooth){
-  $("obdHint").textContent="Web Bluetooth is not available here (Safari, iOS, Firefox, or a non-secure page). Demo drive works; for live OBD use Chrome on Android or desktop over https or localhost.";
-}
+$("obdDisconnect").addEventListener("click",function(){
+  ble.polling=false; S.obd.connected=false;
+  if(ble.device&&ble.device.gatt.connected) ble.device.gatt.disconnect();
+  setPill("pillObd",false,false,"NOT CONNECTED");
+  $("obdDisconnect").disabled=true; $("obdConnect").disabled=false;
+});
 
-/* ================= Layout, Charm, main loop ================= */
+/* ============ Charm 480 variant ============ */
 function fitCharm(){
-  var f=$("cf");
-  if(!isCharm()){ f.style.transform=""; return; }
+  if(document.documentElement.dataset.hatchTarget!=="charm") return;
   var s=Math.min(window.innerWidth,window.innerHeight)/480;
-  f.style.transform="scale("+clamp(s,0.4,3).toFixed(4)+")";
+  $("charmFrame").style.transform="translate(-50%,-50%) scale("+s+")";
 }
-function onLayout(){ if(window.decideHatchTarget) window.decideHatchTarget(); fitCharm(); if(!isCharm()) sizeTach(); }
-window.addEventListener("resize",onLayout);
-window.addEventListener("hashchange",onLayout);
-if(window.ResizeObserver) new ResizeObserver(function(){ if(!isCharm()) sizeTach(); }).observe(tach);
-if(window.matchMedia&&window.matchMedia("(min-width: 900px)").matches){
-  var infos=document.querySelectorAll("details.info");
-  for(var di=0;di<infos.length;di++) infos[di].open=true;
+window.addEventListener("resize",fitCharm);
+fitCharm();
+document.addEventListener("contextmenu",function(e){
+  if(document.documentElement.dataset.hatchTarget==="charm") e.preventDefault();
+});
+function drawCharm(){
+  if(document.documentElement.dataset.hatchTarget!=="charm") return;
+  var c=$("charmGauge"), x=c.getContext("2d"), p=preset();
+  var cx=240,cy=252,R=196, maxR=p.redline+1000, dRpm=displayRpm(performance.now());
+  var a0=Math.PI*0.78,a1=Math.PI*2.22;
+  function ang(r){ return a0+(a1-a0)*clamp(r/maxR,0,1); }
+  x.clearRect(0,0,480,480);
+  x.strokeStyle="#26313a"; x.lineWidth=10;
+  x.beginPath(); x.arc(cx,cy,R,a0,a1); x.stroke();
+  x.strokeStyle="#ff4632";
+  x.beginPath(); x.arc(cx,cy,R,ang(p.redline),ang(maxR)); x.stroke();
+  x.strokeStyle="#ffb224";
+  x.beginPath(); x.arc(cx,cy,R,a0,ang(dRpm)); x.stroke();
+  for(var i=0;i<10;i++){
+    var lit=dRpm>p.redline*0.52&&(i/10)<(dRpm/p.redline-0.52)/0.48;
+    x.fillStyle=lit?(i<4?"#43e08a":(i<7?"#ffb224":"#ff4632")):"#26313a";
+    x.beginPath(); x.arc(150+i*20,70,6,0,7); x.fill();
+  }
 }
-function frame(){
-  tick(performance.now());
-  if(!document.hidden&&!isCharm()) drawTach();
-  requestAnimationFrame(frame);
-}
-S.vol=Number($("vol").value); $("volVal").textContent=S.vol+"%";
-$("throttle").value=0; S.thrSlider=0;
-setInterval(function(){ var n=performance.now(); if(n-lastT>70) tick(n); },50);
-onLayout(); updateObdPill(); updateAudioUI(); updateUI(performance.now());
-requestAnimationFrame(frame);
+$("cStart").addEventListener("click",function(){ startAudio(); });
+$("cPreset").addEventListener("click",function(){
+  setPreset((S.preset+1)%PRESETS.length);
+  if(!S.audioOn) startAudio();
+});
+$("cUp").addEventListener("click",function(){ if(S.gearbox==="auto")setGearboxManual(); shift(1,performance.now()); });
+$("cDown").addEventListener("click",function(){ if(S.gearbox==="auto")setGearboxManual(); shift(-1,performance.now()); });
+holdBtn($("cRev"),
+  function(){ if(!S.audioOn) startAudio(); keys.up=true; syncKeyThrottle(); },
+  function(){ keys.up=false; syncKeyThrottle(); });
+
+requestAnimationFrame(step);
 </script>
 </body>
 </html>
